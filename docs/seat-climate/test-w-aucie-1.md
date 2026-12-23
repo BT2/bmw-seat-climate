@@ -1,22 +1,18 @@
 # Seat Climate 0.4.0: pierwszy test w aucie
 
-Potrzebne: internet w aucie (albo pendrive), telefon do logowania w GitHubie, laptop z kluczem SSH do pobrania logu, około 15 minut.
+Potrzebne: internet w aucie (albo pendrive), laptop z kluczem SSH do pobrania logu, około 15 minut.
 Auto stoi na zewnątrz, bieg P, silnik pracuje (ekran aplikacji ma pokazać `Ready to drive`).
 
-## 1. Instalacja przez MGU Store z prywatnego repo (zalecane)
+## 1. Instalacja przez MGU Store (zalecane)
 
-Auto musi mieć internet (Wi-Fi z telefonu lub inne połączenie widoczne w Store).
+Auto musi mieć internet (Wi-Fi z telefonu lub inne połączenie widoczne w Store). Repo jest publiczne, więc logowanie
+w GitHubie nie jest potrzebne.
 
-1. MGU Store → **Settings → Accounts → Sign in with GitHub**. Zeskanuj kod QR, wpisz kod na telefonie i zaloguj się na
-   konto `BT2`.
-2. Zainstaluj na koncie aplikację GitHub **mgu-store** (Store pokaże kod QR). Wybierz **Only select repositories**
-   i tylko `bmw-seat-climate`. Aplikacja może jedynie czytać zawartość tego repo.
-3. **Sources → Add source**, wpisz `BT2/bmw-seat-climate`, wybierz **Branch**, potem `main`.
-4. **Store → Seat Climate → Install**. Auto samo zbuduje aplikację na swoim SDK (limit 10 minut).
+1. MGU Store → **Sources → Add source**, wpisz `BT2/bmw-seat-climate`, wybierz **Branch**, potem `main`.
+2. **Store → Seat Climate → Install**. Auto samo zbuduje aplikację na swoim SDK (limit 10 minut).
    Instalacja restartuje wszystkie działające aplikacje, więc zrób to na postoju.
-5. Po instalacji cała automatyka jest wyłączona.
+3. Po instalacji cała automatyka jest wyłączona.
 
-Zamiast logowania można użyć tokenu GitHub (fine-grained, tylko to repo, **Contents: Read-only**) przez **Add token**.
 Kolejną wersję Store pokaże jako aktualizację. Sam jej nie zainstaluje.
 
 Jeśli Store odmówi instalacji, zrób zdjęcie komunikatu i spróbuj z pendrive'a.
