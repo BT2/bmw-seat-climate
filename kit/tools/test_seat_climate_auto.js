@@ -1,12 +1,12 @@
 'use strict';
-// Seat Climate's automation (apps/seat_climate/auto.js) on a simulated car and clock: when it starts, its time, the
+// Seat Climate's automation (apps/bt2_seat_climate/auto.js) on a simulated car and clock: when it starts, its time, the
 // temperature way back, changes by hand, the passenger, the rear seats, the end of a drive, restarts of the app.
 // No car needed:  node kit/tools/test_seat_climate_auto.js
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const APP = path.join(__dirname, '..', '..', 'apps', 'seat_climate');
+const APP = path.join(__dirname, '..', '..', 'apps', 'bt2_seat_climate');
 const { Seats, SEATS, KINDS, CLIMATE, CLIMATE2 } = require(path.join(APP, 'seats.js'));
 const { Auto } = require(path.join(APP, 'auto.js'));
 

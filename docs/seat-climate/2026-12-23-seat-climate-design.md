@@ -123,7 +123,7 @@ brak funkcji. Do tego czasu wersja testowa niczego nie ukrywa, bo odczyt wentyla
 ## Uzupełnienie: automatyka w wersji 0.2.0 (2026-12-23)
 
 Na prośbę użytkownika automatyka powstała przed testem w aucie (etap 4 przed etapem 3). Po instalacji jest wyłączona.
-Moduł `apps/seat_climate/auto.js`, testy `kit/tools/test_seat_climate_auto.js`. Aplikacja startuje sama z iDrive i działa w tle.
+Moduł `apps/bt2_seat_climate/auto.js`, testy `kit/tools/test_seat_climate_auto.js`. Aplikacja startuje sama z iDrive i działa w tle.
 
 Doprecyzowane przy pisaniu:
 - jazda kończy się po 10 s bez gotowości do jazdy; restart aplikacji w ciągu 10 min to wciąż ta sama jazda,
@@ -148,3 +148,5 @@ Dodane po sprawdzeniu, że temperatura w kabinie jest dostępna:
   ustalone na podstawie projektu cockpit-plus-pl (GPL-3.0; bez kopiowania kodu). W nagraniach z auta użytkownika `Climate2`
   odpowiada, ale samego pola z temperaturą w nich nie ma: do sprawdzenia w aucie.
 - trzeci wybór LATE ENTRY dla grzania, "Cabin < 15 °C": grzeje spóźnioną osobę tylko, gdy w kabinie jest poniżej 15 °C.
+
+Identyfikator aplikacji od 2026-12-23: `bt2_seat_climate` (Store zaleca własny przedrostek; przed pierwszą instalacją).

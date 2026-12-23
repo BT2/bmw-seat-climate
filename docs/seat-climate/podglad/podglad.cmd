@@ -6,4 +6,4 @@ set "CAR=%~dp0auto-na-niby.js"
 set NODE_OPTIONS=--require "%CAR:\=/%"
 cd /d "%~dp0..\..\.."
 start "" /min cmd /c "ping -n 16 127.0.0.1 >nul & start http://localhost:8077"
-node kit\tools\emu.js seat_climate
+node kit\tools\emu.js bt2_seat_climate

@@ -1,5 +1,5 @@
 {
-  "id": "seat_climate",
+  "id": "bt2_seat_climate",
   "title": "Seat Climate",
   "description": "Seat heating and ventilation by the outside temperature: limit, level and time for every seat",
   "version": "0.3.0",

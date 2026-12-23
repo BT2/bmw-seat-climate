@@ -27,7 +27,7 @@ PowerShell na laptopie, zamiast `E:` wpisz literę swojego pendrive'a (FAT32 lub
 
 ```powershell
 New-Item -ItemType Directory -Force E:\oap
-Copy-Item "C:\Repos\bmw-seat-climate\dist\seat_climate@0.3.0.tgz" E:\oap\
+Copy-Item "C:\Repos\bmw-seat-climate\dist\bt2_seat_climate@0.3.0.tgz" E:\oap\
 ```
 
 Włóż pendrive do auta. **Sources** powinno pokazać go samo, potem **Store → Seat Climate → Install**. Jeśli aplikacji nie
@@ -67,7 +67,7 @@ Laptop w hotspocie auta. Adres IP pokaże `python ssh_enable.py status` w folder
 ```powershell
 $Key = "<folder z kluczem>\id_rsa"
 $Car = "root@<adres IP>"
-scp -i $Key "${Car}:/var/opt/public/oap/oap_*/data/seat_climate.log" "$HOME\bmw-seat-climate\"
+scp -i $Key "${Car}:/var/opt/public/oap/oap_*/data/bt2_seat_climate.log" "$HOME\bmw-seat-climate\"
 ```
 
 ## Cofnięcie

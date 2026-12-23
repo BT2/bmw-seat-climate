@@ -4,7 +4,7 @@
  * temperature (auto.js: limit, level and time for each function of each seat, all off until switched on).
  * The automation runs in the background from the head unit's start (app.json "autostart"), with or without the screen.
  * The car's side is seats.js; every value the car sends, every request and every step of the automation is in the app's
- * log (data/seat_climate.log).
+ * log (data/bt2_seat_climate.log).
  */
 const path = require('path');
 const mgu = require('./kit/mgu');

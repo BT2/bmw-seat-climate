@@ -1,11 +1,11 @@
 'use strict';
-// Seat Climate (apps/seat_climate): what is written to the car for one seat, how the car's answers are read, a request
+// Seat Climate (apps/bt2_seat_climate): what is written to the car for one seat, how the car's answers are read, a request
 // confirmed from the status, at most 3 tries, the newest request wins, nothing sent with the ignition off or during
 // Stop all. Fake signals and clock, no car needed:  node kit/tools/test_seat_climate.js
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const APP = path.join(__dirname, '..', '..', 'apps', 'seat_climate');
+const APP = path.join(__dirname, '..', '..', 'apps', 'bt2_seat_climate');
 const { Seats, SEATS, levelOf, request, CLIMATE, CLIMATE2, TRIES, TRY_MS } = require(path.join(APP, 'seats.js'));
 
 let checks = 0;
