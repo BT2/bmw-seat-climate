@@ -119,3 +119,17 @@ Ręczne poziomy grzania i wentylacji nie są w BMW płatne; płatna jest tylko f
 Aplikacja steruje grzaniem i wentylacją wyłącznie tych foteli, które mają je zamontowane. Auto podaje dla każdego fotela
 i trybu poziom 0–3 albo 15 (`SIGNAL_UNGUELTIG`, brak ważnego sygnału). Założenie do sprawdzenia w aucie: 15 na stałe oznacza
 brak funkcji. Do tego czasu wersja testowa niczego nie ukrywa, bo odczyt wentylacji nie został jeszcze potwierdzony.
+
+## Uzupełnienie: automatyka w wersji 0.2.0 (2026-12-23)
+
+Na prośbę użytkownika automatyka powstała przed testem w aucie (etap 4 przed etapem 3). Po instalacji jest wyłączona.
+Moduł `apps/seat_climate/auto.js`, testy `kit/tools/test_seat_climate_auto.js`. Aplikacja startuje sama z iDrive i działa w tle.
+
+Doprecyzowane przy pisaniu:
+- jazda kończy się po 10 s bez gotowości do jazdy; restart aplikacji w ciągu 10 min to wciąż ta sama jazda,
+- inny poziom utrzymany ponad 6,5 s oznacza ręczną zmianę (pojedynczy spóźniony odczyt nie),
+- wyłączenie i włączenie Auto kasuje pauzę po ręcznej zmianie; wyłączenie Auto gasi to, co automatyka włączyła,
+- pusty fotel przez 30 s: wyłączenie; po powrocie osoby biegnie pozostały czas,
+- po postoju do 20 min auto może samo przywrócić poprzedni poziom: automatyka przejmuje go i odlicza czas od nowa,
+- progi grzania i wentylacji fotela dzieli co najmniej 4°C,
+- "Stop all": aplikacja nic nie wysyła, więc to, co już grzeje, wyłącza się przyciskiem w aucie.

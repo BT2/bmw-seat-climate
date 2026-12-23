@@ -168,7 +168,7 @@ class Seats {
     finish(j, ok, why) {
         if (j.status !== 'sending') return;
         if (j.timer !== null) this.clearTimer(j.timer);
-        j.timer = null; j.status = ok ? 'ok' : 'failed'; j.why = why;
+        j.timer = null; j.status = ok ? 'ok' : 'failed'; j.why = why; j.at = Date.now();
         this.log.info('set ' + j.key + ' to ' + j.level + ': ' + j.status + (why ? ', ' + why : ''));
         j.resolve({ ok, why });
         this.changed();

@@ -1,10 +1,11 @@
 {
   "id": "seat_climate",
   "title": "Seat Climate",
-  "description": "Seat heating and ventilation: the level of every seat, and set by hand (test version)",
-  "version": "0.1.0",
+  "description": "Seat heating and ventilation by the outside temperature: limit, level and time for every seat",
+  "version": "0.2.0",
   "vendor": "custom",
   "loggingId": "OAB7",
+  "autostart": true,
   "iconGlyph": "temp",
   "mguHmi": ["ID7"],
   "signals": {
