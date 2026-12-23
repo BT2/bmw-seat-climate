@@ -73,9 +73,9 @@ const tests = {
         eq(x.sent, [], 'nothing sent'); eq(x.auto.conf('driver', 'heat'), { on: false, limit: 0, level: 2, minutes: 10 }, 'defaults');
         eq(x.auto.conf('driver', 'cool').limit, 18, 'ventilation above 18');
     },
-    async 'heating below the limit after 30 s, off after 10 minutes, not again in the drive'() {
+    async 'heating below the limit at once, off after 10 minutes, not again in the drive'() {
         const x = await make(heat); x.setTemp(-0.5); x.state(10);
-        await x.run(29); eq(x.sent, [], 'not yet'); await x.run(3); eq(take(x), ['driver.heat=2'], 'on at level 2');
+        await x.run(1); eq(take(x), ['driver.heat=2'], 'on at level 2 in the first second');
         eq(x.auto.text('driver', 'heat'), 'off in 10 min', 'text');
         await x.run(590); eq(x.sent, [], 'still on'); await x.run(15); eq(take(x), ['driver.heat=0'], 'off after 10 min');
         await x.run(1200); eq([x.sent, x.phase('driver.heat')], [[], 'done'], 'not again');
@@ -84,10 +84,12 @@ const tests = {
         const x = await make(Object.assign({}, heat, cool)); x.state(10); x.setTemp(18); await x.run(60); x.setTemp(0); await x.run(60);
         eq(x.sent, [], '18 and 0: nothing'); x.setTemp(18.5); await x.run(35); eq(take(x), ['driver.cool=2'], '18.5');
     },
-    async 'a short dip does not start it'() {
-        const x = await make(heat); x.state(10);
-        for (let i = 0; i < 5; i++) { x.setTemp(-1); await x.run(20); x.setTemp(0.5); await x.run(5); }
-        eq(x.sent, [], 'never 30 s in a row');
+    async 'the temperature going to and fro at the limit switches nothing to and fro'() {
+        for (const min of [10, 0]) {
+            const x = await make(Object.assign({ driverHeatMinutes: min }, heat)); x.state(10);
+            for (let i = 0; i < 10; i++) { x.setTemp(-0.5); await x.run(20); x.setTemp(1); await x.run(20); }
+            eq(x.sent, ['driver.heat=2'], 'on once, time ' + min);
+        }
     },
     async 'it can start in the middle of a drive'() {
         const x = await make(heat); x.state(10); x.setTemp(4); await x.run(600); x.setTemp(-2); await x.run(35); eq(x.sent, ['driver.heat=2'], 'started');
@@ -154,7 +156,7 @@ const tests = {
     async 'choices changed while it runs'() {
         const x = await make(heat); x.state(10); x.setTemp(-5); await x.run(35); take(x);
         x.auto.step('driver', 'heat', 'level', 1); await x.run(3); eq(take(x), ['driver.heat=3'], 'another level at once');
-        x.auto.change('driver', 'heat', 'minutes', 5); await x.run(285); eq(x.sent, [], 'not 5 min yet'); await x.run(20); eq(take(x), ['driver.heat=0'], '5 min from its start');
+        x.auto.change('driver', 'heat', 'minutes', 5); await x.run(255); eq(x.sent, [], 'not 5 min yet'); await x.run(20); eq(take(x), ['driver.heat=0'], '5 min from its start');
         const y = await make(heat); y.state(10); y.setTemp(-5); await y.run(35); take(y); y.auto.change('driver', 'heat', 'on', false); await y.run(3); eq(take(y), ['driver.heat=0'], 'Auto off switches it off');
     },
     async 'choices: ranges, steps, the limits kept apart'() {
@@ -176,7 +178,7 @@ const tests = {
         const y = await make(heat); y.state(10); y.setTemp(-5); await y.run(35); take(y); y.level('driver', 'heat', 0); await y.run(10); await y.boot(); await y.run(100); eq(y.sent, [], 'by hand stays by hand');
     },
     async 'restarted while a request was out'() {
-        const x = await make(heat); x.deaf = true; x.state(10); x.setTemp(-5); await x.run(31); eq([take(x).length, x.phase('driver.heat')], [1, 'starting'], 'asked');
+        const x = await make(heat); x.deaf = true; x.state(10); x.setTemp(-5); await x.run(1); eq([take(x).length, x.phase('driver.heat')], [1, 'starting'], 'asked');
         x.deaf = false; x.lv['driver.heat'] = 2; await x.boot(); await x.run(3); eq(x.phase('driver.heat'), 'on', 'it was taken'); await x.run(600); eq(take(x), ['driver.heat=0'], 'and timed');
     },
     async 'a drive ends; a short stop, the car goes on by itself: timed again'() {

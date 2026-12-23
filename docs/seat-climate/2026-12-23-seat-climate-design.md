@@ -39,7 +39,7 @@ Po instalacji wszystko jest wyłączone, więc aplikacja nic nie robi, dopóki u
 ## Działanie
 
 1. Automatyka działa tylko, gdy auto jest gotowe do jazdy (`FAHREN`).
-2. Gdy temperatura spełnia próg przez 30 s, aplikacja ustawia wybrany poziom. Może to nastąpić także w trakcie jazdy.
+2. Gdy temperatura spełnia próg, aplikacja od razu ustawia wybrany poziom (30 s czekania usunięte na prośbę użytkownika, 0.2.1). Może to nastąpić także w trakcie jazdy.
 3. Czas > 0: po jego upływie funkcja się wyłącza i nie wraca do końca jazdy.
 4. Czas = 0: funkcja wyłącza się dopiero 2°C za progiem (grzanie od +2°C, wentylacja od 16°C przy domyślnych progach).
    Może włączyć się ponownie, gdy temperatura znów spełni próg.

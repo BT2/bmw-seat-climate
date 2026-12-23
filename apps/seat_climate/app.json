@@ -2,7 +2,7 @@
   "id": "seat_climate",
   "title": "Seat Climate",
   "description": "Seat heating and ventilation by the outside temperature: limit, level and time for every seat",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "vendor": "custom",
   "loggingId": "OAB7",
   "autostart": true,

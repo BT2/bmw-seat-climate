@@ -10,7 +10,7 @@
  *   a.text(seat, kind)                  what it is doing, for the screen
  *
  * A drive is the time the car is ready to drive (state 10). In a drive each function of each seat is:
- *   idle      waiting: starts once the temperature is past the limit for HOLD, someone sits there (not asked of the
+ *   idle      waiting: starts as soon as the temperature is past the limit, someone sits there (not asked of the
  *             driver's seat), and neither heating nor ventilation of the seat is on
  *   starting  asked for, not confirmed yet       on     running, "ran" counts its time
  *   stopping  asked to switch off, "then" says what follows
@@ -22,7 +22,7 @@ const fs = require('fs');
 const { SEATS, KINDS } = require('./seats');
 
 const DRIVE = 10;                       // the car's state: ready to drive
-const HOLD = 30000;                     // the temperature past the limit, or the seat empty, this long before it counts
+const HOLD = 30000;                     // before it goes off: the seat empty, or the temperature back, for this long
 const BACK = 2;                         // °C past the limit before a function without a time goes off
 const APART = 4;                        // °C between heating's limit and ventilation's
 const DIFFERS = 6500;                   // another level for longer than one poll (seats.js): changed by hand
@@ -46,7 +46,7 @@ const valid = {
     minutes: (v) => MINUTES.indexOf(v) >= 0,
 };
 const isRear = (seat) => seat === 'rearLeft' || seat === 'rearRight';
-const fresh = () => ({ phase: 'idle', ran: 0, level: 0, then: '', held: 0, away: 0, differs: 0, past: 0, check: false, prev: 0 });
+const fresh = () => ({ phase: 'idle', ran: 0, level: 0, then: '', away: 0, differs: 0, past: 0, check: false, prev: 0 });
 // seconds of a process clock: the head unit's own clock can jump
 const steady = () => { const h = process.hrtime(); return h[0] * 1000 + h[1] / 1e6; };
 
@@ -141,7 +141,7 @@ class Auto {
         const s = this.st[key];
         if (s.phase === phase) return;
         this.log.info('auto: ' + key + ' ' + s.phase + ' -> ' + phase + (why ? ', ' + why : ''));
-        s.phase = phase; s.held = s.away = s.differs = s.past = 0; s.check = false;
+        s.phase = phase; s.away = s.differs = s.past = 0; s.check = false;
         this.save();
     }
 
@@ -156,10 +156,10 @@ class Auto {
             s.check = false;
         }
         if (s.phase === 'on') this.whileOn(k, s, c, n, active, dt);
-        else if (s.phase === 'idle' && active) this.whileIdle(k, s, c, n, dt);
+        else if (s.phase === 'idle' && active) this.whileIdle(k, s, c, n);
     }
 
-    whileIdle(k, s, c, n, dt) {
+    whileIdle(k, s, c, n) {
         if (n) {
             // on, but not by us in this drive: the car's own memory of what we had on before a short stop, or the user
             if (s.prev === n && this.driveMs <= TAKE_IN) { s.level = n; s.ran = 0; this.to(k.key, 'on', 'the car went on with it'); } else this.to(k.key, 'manual', 'already on');
@@ -167,9 +167,7 @@ class Auto {
         }
         const t = this.seats.tempC(), wanted = t !== undefined && (k.kind === 'heat' ? t < c.limit : t > c.limit);
         const free = n === 0 && !this.seats.level(k.seat, OTHER[k.kind]) && !this.busy(k.seat, OTHER[k.kind]);
-        if (!wanted || !free || !this.seated(k.seat)) { s.held = 0; return; }
-        s.held += dt;
-        if (s.held >= HOLD) this.start(k, c.level, t + ' °C');
+        if (wanted && free && this.seated(k.seat)) this.start(k, c.level, t + ' °C');
     }
 
     whileOn(k, s, c, n, active, dt) {
@@ -270,7 +268,7 @@ class Auto {
         if (t === undefined) return 'no outside temperature';
         if (!this.seated(seat)) return EMPTY[o] || 'the seat sensor is silent';
         if (this.seats.level(seat, OTHER[kind]) || this.busy(seat, OTHER[kind])) return NAME[OTHER[kind]] + ' is on';
-        if (kind === 'heat' ? t < c.limit : t > c.limit) return 'starts in ' + Math.max(1, Math.ceil((HOLD - s.held) / 1000)) + ' s';
+        if (kind === 'heat' ? t < c.limit : t > c.limit) return 'switching on';
         return 'waits for ' + (kind === 'heat' ? 'below ' : 'above ') + c.limit + ' °C';
     }
 }
