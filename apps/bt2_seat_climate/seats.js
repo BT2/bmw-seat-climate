@@ -7,7 +7,7 @@
  *   s.level(seat, kind)        0 (off) .. 3, undefined: the car has not said (kind: 'heat' | 'cool')
  *   s.level('driver', 'wheel') the steering wheel's heating: 0 or 1; s.wheelFitted: false when the car says it has none
  *   s.set(seat, kind, level)   -> { ok, why }; s.job(seat, kind) -> the last request { level, status, why } or null
- *   s.occupancy(seat)          'person', 'child' (front passenger only), 'empty', 'none' (no sensor), undefined
+ *   s.occupancy(seat)          who sits there, s.byBelt(seat): only the seat belt says so (occupancy.js)
  *   s.cabinC()                 temperature in the cabin (6 .. 31 °C, 6 also stands for colder)
  *   s.tempC(), s.state         outside temperature; the car's state (10 = ready to drive, 7 and up = ignition on)
  *
@@ -19,21 +19,22 @@
  * zeros (known to work on a G82), the answer is again its status.
  * BMW's own seat automation (seatAutoClimate*, operationAutomaticSwitchDriverSeat) is neither read nor written.
  */
+const { Occupancy } = require('./occupancy');
+
 const CLIMATE = 'de.bmw.infotainment.climate.Climate';
 const CLIMATE2 = 'de.bmw.infotainment.climate.Climate2';
 const ENV = 'de.bmw.infrastructure.EnvironmentalInformation';
-const CDS2 = 'de.bmw.infotainment.vehicle.CDS2';
 const CONDITION = 'de.bmw.infrastructure.VehicleCondition';
 const WHEEL = 'de.bmw.body.steeringwheelcomfort.SteeringWheelClimate';
 const WRITE = 'operationStratificationSeatHeating', WHEEL_WRITE = 'requestHeating';
-const TRIES = 3, TRY_MS = 2000, POLL_MS = 5000, IGNITION = 7;
+const TRIES = 3, TRY_MS = 2000, POLL_MS = 5000, IGNITION = 7, REPORT_MS = 20000;
 
-// field: the suffix of the status fields; occ: of the occupancy; op: of the request's fields
+// field: the suffix of the status fields; op: of the request's fields
 const SEATS = {
-    driver: { field: 'DR', occ: 'DR', op: 'Driver' },
-    passenger: { field: 'PS', occ: 'PS', op: 'Passenger' },
-    rearLeft: { field: 'DRR', occ: 'RLH', op: 'DriverRear' },
-    rearRight: { field: 'PSR', occ: 'RRH', op: 'PassengerRear' },
+    driver: { field: 'DR', op: 'Driver' },
+    passenger: { field: 'PS', op: 'Passenger' },
+    rearLeft: { field: 'DRR', op: 'DriverRear' },
+    rearRight: { field: 'PSR', op: 'PassengerRear' },
 };
 const KINDS = {
     heat: { status: 'statusSeatHeating', member: 'statusSeatHeater', op: 'oPFunctionStageSeatHeaterAIC' },
@@ -47,8 +48,6 @@ PARTS.forEach((p) => { p.key = p.seat + '.' + p.kind; });
 const DISTRIBUTION = 'oPStratificationSeatHeaterAIC', DISTRIBUTION_NONE = 31, NONE = 'KEINE_AKTION';
 const OTHERS = ['oPFunctionStageNeckHeaterAICDriver', 'oPFunctionStageNeckHeaterAICPassenger', 'oPFunctionNeckHeaterAICDriver',
     'oPFunctionNeckHeaterAICPassenger', 'operationSeatHeaterAIC3Tier'];
-const OCCUPANCY = { 0: 'empty', 1: 'child', 3: 'person', 4: 'none', SITZ_NICHT_BELEGT: 'empty', SITZ_MIT_KINDERSITZ_BELEGT: 'child',
-    SITZ_BELEGT: 'person', ERKENNUNGSSYSTEM_NICHT_VORHANDEN: 'none' };
 const STATES = { PARKEN_BN_NIO: 1, PARKEN_BN_IO: 2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG: 3, WOHNEN: 5, PRUEFEN_ANALYSE_DIAGNOSE: 7,
     FAHRBEREITSCHAFT_HERSTELLEN: 8, FAHREN: 10, FAHRBEREITSCHAFT_BEENDEN: 12 };
 // written to the log only: what the car reports with the climate in AUTO, to compare on the car
@@ -82,7 +81,8 @@ class Seats {
         this.signals = o.signals; this.log = o.log;
         this.allowed = o.allowed || (() => true);          // false: Stop all is on
         this.setTimer = o.setTimer || setTimeout; this.clearTimer = o.clearTimer || clearTimeout;
-        this.levels = {}; this.occ = {}; this.jobs = {}; this.raw = {};
+        this.levels = {}; this.jobs = {}; this.raw = {};
+        this.sitting = new Occupancy({ log: this.log, note: (name, v) => this.note(name, v), changed: () => this.changed() });
         this.temp = this.cabin = undefined; this.state = undefined;
         this.wheelFitted = undefined;
         this.climate = this.wheel = null; this.subs = []; this.listeners = [];
@@ -108,7 +108,7 @@ class Seats {
         const watch = async (iface, handlers, opts) => {
             const s = await this.signals.watch(iface, '1', handlers, this.log, opts);
             this.log.info('watch ' + iface + ': ' + (s && s.error ? 'error ' + s.error : 'ok'));
-            if (s) this.subs.push(s);
+            if (s) { this.subs.push(s); s.name = iface; }
             return s;
         };
         const state = (v) => {
@@ -134,24 +134,23 @@ class Seats {
                 this.cabin = typeof raw === 'number' && raw >= 0 && raw < 251 ? Math.round(raw + 60) / 10 : undefined;
                 this.changed();
             } }, { pollMs: POLL_MS }),
-            watch(CDS2, { statusSeatOccupancy: (v) => {
-                this.note('statusSeatOccupancy', v);
-                Object.keys(SEATS).forEach((s) => { this.occ[s] = OCCUPANCY[v && v['statusSeatOccupying' + SEATS[s].occ]]; });
-                this.changed();
-            } }),
             watch(CONDITION, { VehicleCondition: state, vehicleConditionNoCrc: state }),
-        ]);
+        ].concat(this.sitting.watches().map((w) => watch(w[0], w[1], { pollMs: POLL_MS }))));
+        // once, for the log: which of the services this car has
+        this.report = this.setTimer(() => { this.report = null; this.log.info('services: ' + this.subs.map((s) => s.name.split('.').pop() + (s.available ? ' yes' : ' no')).join(', ')); }, REPORT_MS);
         return this;
     }
 
     stop() {
         Object.keys(this.jobs).forEach((k) => this.finish(this.jobs[k], false, 'the app stopped'));
+        if (this.report) { this.clearTimer(this.report); this.report = null; }
         this.subs.forEach((s) => { if (s.shutdown) s.shutdown(); });
         this.subs = []; this.climate = this.wheel = null;
     }
 
     level(seat, kind) { return this.levels[seat + '.' + kind]; }
-    occupancy(seat) { return this.occ[seat]; }
+    occupancy(seat) { return this.sitting.get(seat); }
+    byBelt(seat) { return this.sitting.byBelt(seat); }
     tempC() { return this.temp; }
     cabinC() { return this.cabin; }
     job(seat, kind) { return this.jobs[seat + '.' + kind] || null; }

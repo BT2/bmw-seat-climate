@@ -58,7 +58,7 @@ async function make(sets, opts) {
     x.setCabin = (c) => { x.cabin = c; x.h[CLIMATE2].statusTemperatureInside({ temperatureInside: Math.round((c - 6) * 10) }); };
     /** The car switched off for s seconds (its seats go off with it), then ready to drive again. */
     x.stopFor = async (s) => { x.state(5); Object.keys(x.lv).forEach((k) => { const q = k.split('.'); if (x.lv[k] < 4) x.level(q[0], q[1], 0); }); await x.run(s); x.state(10); };
-    x.sit = (o) => { x.occ = o; const v = {}; Object.keys(o).forEach((s) => { v['statusSeatOccupying' + SEATS[s].occ] = o[s]; }); x.h['de.bmw.infotainment.vehicle.CDS2'].statusSeatOccupancy(v); };
+    x.sit = (o) => { x.occ = o; const v = {}; Object.keys(o).forEach((s) => { v['statusSeatOccupying' + { driver: 'DR', passenger: 'PS', rearLeft: 'RLH', rearRight: 'RRH' }[s]] = o[s]; }); x.h['de.bmw.infotainment.vehicle.CDS2'].statusSeatOccupancy(v); };
     x.state = (n) => { x.car = n; x.h['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({ statusConditionVehicle: n }); };
     /** s seconds, a tick in each. */
     x.run = async (s) => {
@@ -264,6 +264,25 @@ const tests = {
         const y = await make({ driverWheelAuto: true }); y.setTemp(-5); y.state(10); await y.run(240); take(y); await y.stopFor(120); await y.run(2); eq(take(y), ['driver.wheel=1'], 'on again after a short stop');
         await y.run(350); eq(y.sent, [], 'the rest'); await y.run(20); eq(y.sent, ['driver.wheel=0'], 'of its 10 minutes');
         const z = await make({}); z.setTemp(-20); z.state(10); await z.run(60); eq(z.sent, [], 'off until switched on');
+    },
+    async 'Auto on and paused: a limit moved so that more counts takes it up again'() {
+        for (const why of ['by hand', 'done']) {
+            const x = await make(heat); x.state(10); x.setTemp(why === 'done' ? -1 : 5);
+            if (why === 'done') { await x.run(610); x.setTemp(5); } else { x.auto.byHand('driver', 'heat'); x.seats.set('driver', 'heat', 2); await x.run(5); x.auto.byHand('driver', 'heat'); x.seats.set('driver', 'heat', 0); }
+            await x.run(30); take(x); eq(x.phase('driver.heat'), why === 'done' ? 'done' : 'manual', why + ': paused');
+            for (let i = 0; i < 6; i++) { x.auto.step('driver', 'heat', 'limit', 1); await x.run(1); }
+            eq([x.auto.conf('driver', 'heat').limit, take(x)], [6, ['driver.heat=2']], why + ': 5 outside, below 6: on at once'); await x.run(595); eq(take(x), [], 'its whole time');
+            await x.run(15); eq(take(x), ['driver.heat=0'], 'then off');
+        }
+        const y = await make(heat); y.auto.change('driver', 'heat', 'limit', 10); y.state(10); y.setTemp(5); await y.run(5); y.level('driver', 'heat', 0); await y.run(20); take(y); y.auto.step('driver', 'heat', 'limit', -1); await y.run(30);
+        eq([y.sent, y.phase('driver.heat')], [[], 'manual'], 'switched off by hand, then less: stays off');
+        const v = await make(cool); v.state(10); v.setTemp(15); v.auto.byHand('driver', 'cool'); await v.run(5); v.auto.change('driver', 'cool', 'limit', 14); await v.run(2); eq(v.sent, ['driver.cool=2'], 'ventilation: a lower limit');
+        const w = await make({ driverWheelAuto: true }); w.state(10); w.setTemp(5); w.auto.byHand('driver', 'wheel'); await w.run(5); w.auto.change('driver', 'wheel', 'limit', 6); await w.run(2); eq(w.sent, ['driver.wheel=1'], 'the steering wheel');
+    },
+    async 'done, then a longer time: the rest of it; a shorter one: nothing'() {
+        const x = await make(heat); x.state(10); x.setTemp(-5); await x.run(610); take(x); x.auto.change('driver', 'heat', 'minutes', 5); await x.run(30); eq(x.sent, [], 'shorter');
+        x.auto.change('driver', 'heat', 'minutes', 15); await x.run(2); eq(take(x), ['driver.heat=2'], '15 min: on'); await x.run(280); eq(x.sent, [], 'on'); await x.run(30); eq(take(x), ['driver.heat=0'], 'off after the 5 more');
+        x.auto.change('driver', 'heat', 'minutes', 0); await x.run(2); eq(take(x), ['driver.heat=2'], 'no limit: on');
     },
     async 'every choice is kept when the car is switched off'() {
         const open = saved(), x = await make({}, { settings: open }), want = { heat: { on: true, limit: 3, level: 3, minutes: 15, late: 'on' }, cool: { on: true, limit: 22, level: 1, minutes: 5, late: 'off' } };

@@ -81,6 +81,20 @@ function make(opts) {
     eq(x.seats.tempC(), undefined, '255: no temperature');
     eq([0, 146, 250, 251, 255, undefined].map((r) => { x.feed(CLIMATE2, 'statusTemperatureInside', { temperatureInside: r }); return x.seats.cabinC(); }), [6, 20.6, 31, undefined, undefined, undefined], 'cabin');
 
+    // who sits where: the first service that knows it, whichever this car has; the belts only when no sensor does
+    const { CONTACT, CDS2, MODEL } = require(path.join(APP, 'occupancy.js'));
+    const who = () => Object.keys(SEATS).map((s) => x.seats.occupancy(s)), by = () => Object.keys(SEATS).filter((s) => x.seats.byBelt(s));
+    x = make(); await x.seats.start(); eq([who(), by()], [[undefined, undefined, undefined, undefined], []], 'silent');
+    x.feed(CDS2, 'statusSeatOccupancy', { statusSeatOccupyingDR: 7, statusSeatOccupyingPS: 6, statusSeatOccupyingRLH: 4, statusSeatOccupyingRRH: 'SIGNAL_UNGUELTIG' }); eq(who(), [undefined, undefined, 'none', undefined], 'not filled in');
+    x.feed(CDS2, 'statusBeltContacts2', { statusBeltBuckleSwitchDR: 1, statusBeltBuckleSwitchPS: 0, statusBeltBuckleSwitchRLH: 'SCHALTER_GURTSCHLOSS_GESTECKT', statusBeltBuckleSwitchRRH: 3 });
+    eq([who(), by()], [['person', 'unbelted', 'person', undefined], ['driver', 'passenger', 'rearLeft']], 'by the belts');
+    x.feed(MODEL, 'seatOccupancyStatusForEachSeat', [[3, 3], [1, 1], ['PASSENGERREARSEATROW2', 'SEATEMPTY'], [4, 5]].map((q) => ({ seatLocation: { absoluteSeatLocation: 10, relativeSeatLocation: q[0] }, seatOccupancy: q[1], confidenceSeatOccupancy: 90 })));
+    eq([who(), by()], [['person', 'child', 'person', 'empty'], ['rearLeft']], 'the occupant model');
+    const contact = (n, ps) => x.feed(CONTACT, 'StatusBeltContactSeatOccupying', { aliveCounterStatusBeltContactSeatOccupying: n, statusSeatOccupyingDR: 'SITZ_BELEGT', statusSeatOccupyingPS: ps, statusSeatOccupyingRLH: 0, statusSeatOccupyingRRH: 7, statusBeltBuckleSwitchDR: 1 });
+    contact(1, 3); eq([who(), by()], [['person', 'person', 'empty', 'empty'], []], 'the airbag unit first');
+    const lines = x.logs.length; for (let i = 2; i < 15; i++) contact(i, 3); eq(x.logs.length, lines, 'its counter does not fill the log');
+    contact(1, 0); eq(who()[1], 'empty', 'got out'); await x.at(20001); ok(x.logs.some((l) => /^services: /.test(l)), 'the services in the log');
+
     // a request, confirmed from the status
     x = make(); await x.seats.start(); x.state('FAHREN'); x.heat(0);
     let p = x.seats.set('driver', 'heat', 2); await flush();

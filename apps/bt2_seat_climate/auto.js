@@ -20,7 +20,8 @@
  *   starting  asked for, not confirmed yet       on     running, "ran" counts its time
  *   stopping  asked to switch off, "then" says what follows
  *   done      its time is over                   manual changed by hand          failed   the car did not take it
- * The last three stay until the drive ends, or Auto is switched off and on again. The levels are set by seats.js; BMW's
+ * The last three stay until the drive ends, Auto is switched off and on again, or the user asks for more: a limit moved
+ * so that it covers more temperatures starts it afresh, a longer time after "done" gives it the rest of that time. The levels are set by seats.js; BMW's
  * own seat automation is not used. The state is kept in a file, so an app restarted in a drive goes on where it was.
  */
 const fs = require('fs');
@@ -46,7 +47,7 @@ const LATE = { heat: ['off', 'cold', 'on'], cool: ['off', 'on'], wheel: ['on'] }
 const OTHER = { heat: 'cool', cool: 'heat' };
 const SUFFIX = { heat: 'Heat', cool: 'Cool', wheel: 'Wheel' };
 const NAME = { heat: 'heating', cool: 'ventilation' };
-const EMPTY = { empty: 'nobody on the seat', child: 'child seat', none: 'no seat sensor' };
+const EMPTY = { empty: 'nobody on the seat', unbelted: 'the seat belt is not fastened', child: 'child seat', none: 'no seat sensor' };
 
 const setting = (seat, kind, field) => seat + SUFFIX[kind] + FIELDS[field];
 const isPast = (kind, t, limit) => (kind === 'cool' ? t > limit : t < limit);      // cold enough to heat, warm enough to ventilate
@@ -93,9 +94,20 @@ class Auto {
             value = kind === 'heat' ? Math.min(value, o - APART) : Math.max(value, o + APART);
             if (!valid.limit(value)) return;
         }
-        const s = this.st[seat + '.' + kind];
-        if (field === 'on' && value && (s.phase === 'manual' || s.phase === 'done' || s.phase === 'failed')) this.st[seat + '.' + kind] = fresh();
+        const was = this.conf(seat, kind)[field], key = seat + '.' + kind;
         this.settings.set(setting(seat, kind, field), value, 'user');
+        if ((field === 'on' && value) || (field === 'limit' && (kind === 'cool' ? value < was : value > was))) this.again(key, 0);
+        if (field === 'minutes' && was && (!value || value > was) && this.st[key].phase === 'done') this.again(key, this.st[key].ran);
+    }
+
+    /** Paused or done in this drive, and the user wants it after all: waiting again, ran of its time used up. */
+    again(key, ran) {
+        const phase = this.st[key].phase;
+        if (phase !== 'manual' && phase !== 'done' && phase !== 'failed') return;
+        this.st[key] = Object.assign(fresh(), { ran });
+        delete this.handAt[key];
+        this.log.info('auto: ' + key + ' ' + phase + ' -> idle, asked for again');
+        this.save();
     }
 
     step(seat, kind, field, dir) {

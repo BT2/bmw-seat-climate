@@ -176,3 +176,15 @@ i czasem (domyślnie 10 min, 0 = bez limitu). Po instalacji wyłączona.
 - Off: iDrive nadal uruchamia aplikację (to ustala się przy instalacji), ale ona nic nie czyta z auta i nic nie wysyła,
   dopóki użytkownik jej nie otworzy. Od otwarcia automatyka działa, także po wyjściu z aplikacji, aż iDrive ją zamknie.
 - Przełączenie na Off nie przerywa trwającej jazdy, działa od następnego startu aplikacji.
+
+## Uzupełnienie: po pierwszym teście w aucie (0.4.1, 2026-12-23)
+
+Użytkownik: instalacja przez Store działa. Dwa błędy:
+- **SEAT pokazywało `--`.** `CDS2.statusSeatOccupancy` w tym aucie milczy albo nie jest wypełniony. Teraz czytane są też
+  `dass.BeltContactSeatOccupancy` (moduł poduszek) i `occupantmodel.SeatInformation`; wygrywa pierwsze, które zna fotel.
+  Gdy żadne nie zna, decyduje pas (`Belt fastened` / `Belt open`). Pas nie odróżnia fotelika od osoby, więc jest ostrzeżenie
+  i włączenie Auto wymaga potwierdzenia. Które źródło działa w aucie, pokaże log (`services:`, `occupancy`, `seats:`).
+- **Zmiana progu nie działała przy włączonym Auto.** Po ręcznej zmianie albo po upływie czasu funkcja jest wstrzymana do końca
+  jazdy i dotąd zdejmowało to tylko wyłączenie i włączenie Auto. Teraz zdejmuje to też przesunięcie progu tak, że obejmuje
+  więcej temperatur (grzanie wyżej, wentylacja niżej). Dłuższy czas po `done` daje pozostałą resztę. Odwrotne zmiany pauzy
+  nie ruszają, żeby nie włączyć czegoś, co ktoś właśnie wyłączył.

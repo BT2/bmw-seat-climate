@@ -17,7 +17,7 @@ const { resetRow } = require('./reset');
 const { icon } = require('./icons');
 
 const HEAT = '#ff5a4a', COOL = '#4aa8ff', GOOD = '#2fd27a', SHOW_MS = 8000;
-const OCCUPIED = { person: 'Occupied', child: 'Child seat', empty: 'Empty', none: 'No seat sensor' };
+const OCCUPIED = { person: 'Occupied', child: 'Child seat', empty: 'Empty', unbelted: 'Belt open', none: 'No seat sensor' };
 const LATE_TEXT = { off: 'Off', cold: 'Cabin < ' + COLD_CABIN + ' °C', on: 'On' };
 const levelText = (n) => (n === undefined ? '--' : n === 0 ? 'Off' : String(n));
 const wheelText = (n) => (n === undefined ? '--' : n ? 'On' : 'Off');
@@ -32,6 +32,10 @@ mgu.run({
         let seat = 'driver';
         const list = () => pages(settings.get('rearSeats'));
         const go = (i) => { const l = list(); seat = l[((i % l.length) + l.length) % l.length]; return render(); };
+
+        /** Someone other than the driver, and the car cannot tell a child seat from a person. */
+        const unsure = () => isRear(seat) || (seat !== 'driver' && seats.byBelt(seat));
+        const seatText = () => { const o = seats.occupancy(seat); return o === 'person' && seats.byBelt(seat) ? 'Belt fastened' : OCCUPIED[o] || '--'; };
 
         /** What the last request or the automation says, under the levels. */
         function line(t, kind) {
@@ -68,8 +72,8 @@ mgu.run({
             cv.text(s[0], l, 251, 22, s[1]);
             cv.text('AUTO', l, 297, 20, t.dim, { font: 'bold' });
             const flip = () => { auto.change(seat, kind, 'on', !c.on); return render(); };
-            // the rear bench cannot tell a child seat from a person: asked twice
-            G.button(cv, t, l + half - 236, 266, 236, 48, c.on ? 'On' : 'Off', flip, { key: kind + 'auto', primary: c.on, confirm: isRear(seat) && !c.on });
+            // the rear bench and the seat belts cannot tell a child seat from a person: asked twice
+            G.button(cv, t, l + half - 236, 266, 236, 48, c.on ? 'On' : 'Off', flip, { key: kind + 'auto', primary: c.on, confirm: unsure() && !c.on });
             stepper(cv, t, r, 266, half, kind, 'limit', kind === 'heat' ? 'BELOW' : 'ABOVE', c.limit + ' °C');
             stepper(cv, t, l, 320, half, kind, 'level', 'LEVEL', String(c.level));
             stepper(cv, t, r, 320, half, kind, 'minutes', 'TIME', c.minutes ? c.minutes + ' min' : 'No limit');
@@ -119,8 +123,8 @@ mgu.run({
             card(cv, t, 36, 'heat', 'Heating', HEAT, h);
             if (!isRear(seat) || settings.get('rearCool')) card(cv, t, 816, 'cool', 'Ventilation', COOL, h);
             if (strip) wheel(cv, t, 384);
-            if (isRear(seat)) cv.text('In the rear the car cannot tell a child seat from a person: leave Auto off with a child seat.', 72, 456, 20, t.warn);
-            [['OUTSIDE', temp === undefined ? '--' : temp.toFixed(1) + ' °C'], ['CABIN', cabin === undefined ? '--' : (cabin > 6 ? cabin.toFixed(1) : '6 or less') + ' °C'], ['SEAT', OCCUPIED[seats.occupancy(seat)] || '--'], ['CAR', carText(seats.state)]]
+            if (unsure()) cv.text('The car cannot tell a child seat from a person here: leave Auto off with a child seat.', 72, 456, 20, t.warn);
+            [['OUTSIDE', temp === undefined ? '--' : temp.toFixed(1) + ' °C'], ['CABIN', cabin === undefined ? '--' : (cabin > 6 ? cabin.toFixed(1) : '6 or less') + ' °C'], ['SEAT', seatText()], ['CAR', carText(seats.state)]]
                 .forEach((r, k) => {
                     cv.text(r[0], 72 + k * 380, 498, 18, t.dim, { font: 'bold' });
                     cv.text(r[1], 72 + k * 380 + 110, 500, 26, t.text, { font: 'bold' });

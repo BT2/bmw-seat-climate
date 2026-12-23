@@ -2,7 +2,7 @@
   "id": "bt2_seat_climate",
   "title": "Seat Climate",
   "description": "Seat heating, seat ventilation and steering wheel heating by the outside temperature",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "vendor": "custom",
   "loggingId": "OAB7",
   "autostart": true,
@@ -38,7 +38,16 @@
     },
     "de.bmw.infotainment.vehicle.CDS2": {
       "_optional": "whether someone sits in a seat",
-      "statusSeatOccupancy": "rs"
+      "statusSeatOccupancy": "rs",
+      "statusBeltContacts2": "rs"
+    },
+    "de.bmw.dass.BeltContactSeatOccupancy": {
+      "_optional": "whether someone sits in a seat, from the airbag unit",
+      "StatusBeltContactSeatOccupying": "s"
+    },
+    "de.bmw.infrastructure.occupantmodel.SeatInformation": {
+      "_optional": "whether someone sits in a seat, from the occupant model",
+      "seatOccupancyStatusForEachSeat": "rs"
     },
     "de.bmw.infrastructure.VehicleCondition": {
       "VehicleCondition": "s",
