@@ -133,3 +133,18 @@ Doprecyzowane przy pisaniu:
 - po postoju do 20 min auto może samo przywrócić poprzedni poziom: automatyka przejmuje go i odlicza czas od nowa,
 - progi grzania i wentylacji fotela dzieli co najmniej 4°C,
 - "Stop all": aplikacja nic nie wysyła, więc to, co już grzeje, wyłącza się przyciskiem w aucie.
+
+## Uzupełnienie: późniejsze wsiadanie, krótki postój, kabina (0.3.0, 2026-12-23)
+
+Uzgodnione z użytkownikiem:
+- **LATE ENTRY** dla pasażera i tylnych foteli, osobno dla grzania i wentylacji. Kto wsiądzie w pierwszych 5 minutach
+  jazdy, jest traktowany jak na starcie. Później: Off = nic samo się nie włącza, On = włącza się jak na starcie.
+  Domyślnie grzanie Off, wentylacja On. Liczy się chwila wsiadania, nie chwila przekroczenia progu.
+- **Postój do 15 minut** to ta sama jazda: co się skończyło, nie rusza od nowa, a co postój przerwał, dostaje resztę czasu.
+  Zastępuje wcześniejsze "jazda kończy się po 10 s" i "restart w ciągu 10 min".
+
+Dodane po sprawdzeniu, że temperatura w kabinie jest dostępna:
+- `Climate2.statusTemperatureInside`: surowa wartość x 0,1 + 6 °C (6-31 °C, od 251 brak wartości). Sygnał i przelicznik
+  ustalone na podstawie projektu cockpit-plus-pl (GPL-3.0; bez kopiowania kodu). W nagraniach z auta użytkownika `Climate2`
+  odpowiada, ale samego pola z temperaturą w nich nie ma: do sprawdzenia w aucie.
+- trzeci wybór LATE ENTRY dla grzania, "Cabin < 15 °C": grzeje spóźnioną osobę tylko, gdy w kabinie jest poniżej 15 °C.

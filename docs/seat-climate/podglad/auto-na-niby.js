@@ -1,4 +1,4 @@
-// Podglad Seat Climate na PC: udawane auto dla emulatora (kit/tools/emu.js). Fotele przyjmuja kazdy poziom, na dworze jest -3,5 C,
+// Podglad Seat Climate na PC: udawane auto dla emulatora (kit/tools/emu.js). Fotele przyjmuja kazdy poziom, na dworze jest -3,5 C, w kabinie 12 C,
 // pasazer = fotelik, lewy tyl = osoba, prawy tyl = pusty, z tylu brak wentylacji. Uruchamia to podglad.cmd; do auta nie trafia.
 const M=require('module'),o=M.prototype._compile;
 M.prototype._compile=function(src,f){
@@ -10,6 +10,7 @@ M.prototype._compile=function(src,f){
     const C='de.bmw.infotainment.climate.Climate',lv={},F={heat:['statusSeatHeating','statusSeatHeater','oPFunctionStageSeatHeaterAIC'],cool:['statusSeatClimate','statusSeatClimate','oPFunctionStageSeatClimateAIC']},Q={DR:'Driver',PS:'Passenger',DRR:'DriverRear',PSR:'PassengerRear'};
     const all=()=>{for(const k in F)for(const q in Q)hu.feed(C,F[k][0]+q,{[F[k][1]+q]:k==='cool'&&/R$/.test(q)&&q!=='DR'?15:(lv[k+q]||0)});
       hu.feed('de.bmw.infrastructure.EnvironmentalInformation','ExteriorTemperature',{temperatureExterior:73});
+      hu.feed('de.bmw.infotainment.climate.Climate2','statusTemperatureInside',{temperatureInside:60});
       hu.feed('de.bmw.infotainment.vehicle.CDS2','statusSeatOccupancy',{statusSeatOccupyingDR:3,statusSeatOccupyingPS:1,statusSeatOccupyingRLH:3,statusSeatOccupyingRRH:0});
       hu.feed('de.bmw.infrastructure.VehicleCondition','VehicleCondition',{statusConditionVehicle:10});};
     setInterval(all,1000);

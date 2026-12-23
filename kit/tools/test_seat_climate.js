@@ -6,7 +6,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const APP = path.join(__dirname, '..', '..', 'apps', 'seat_climate');
-const { Seats, SEATS, levelOf, request, CLIMATE, TRIES, TRY_MS } = require(path.join(APP, 'seats.js'));
+const { Seats, SEATS, levelOf, request, CLIMATE, CLIMATE2, TRIES, TRY_MS } = require(path.join(APP, 'seats.js'));
 
 let checks = 0;
 const eq = (a, b, m) => { checks++; assert.deepStrictEqual(a, b, m); };
@@ -78,6 +78,7 @@ function make(opts) {
     eq(Object.keys(SEATS).map((s) => x.seats.occupancy(s)), ['person', 'child', 'empty', 'none'], 'occupancy');
     x.feed('de.bmw.infrastructure.EnvironmentalInformation', 'ExteriorTemperature', { temperatureExterior: 255 });
     eq(x.seats.tempC(), undefined, '255: no temperature');
+    eq([0, 146, 250, 251, 255, undefined].map((r) => { x.feed(CLIMATE2, 'statusTemperatureInside', { temperatureInside: r }); return x.seats.cabinC(); }), [6, 20.6, 31, undefined, undefined, undefined], 'cabin');
 
     // a request, confirmed from the status
     x = make(); await x.seats.start(); x.state('FAHREN'); x.heat(0);

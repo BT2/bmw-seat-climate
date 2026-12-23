@@ -2,7 +2,7 @@
   "id": "seat_climate",
   "title": "Seat Climate",
   "description": "Seat heating and ventilation by the outside temperature: limit, level and time for every seat",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "vendor": "custom",
   "loggingId": "OAB7",
   "autostart": true,
@@ -22,6 +22,10 @@
       "statusACFunctionsAvailibility": "rs",
       "statusAURAPerso": "s",
       "operationStratificationSeatHeating": "w"
+    },
+    "de.bmw.infotainment.climate.Climate2": {
+      "_optional": "the temperature in the cabin",
+      "statusTemperatureInside": "rs"
     },
     "de.bmw.infrastructure.EnvironmentalInformation": {
       "_optional": "the outside temperature",

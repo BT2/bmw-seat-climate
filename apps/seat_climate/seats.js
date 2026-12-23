@@ -6,6 +6,7 @@
  *   s.level(seat, kind)        0 (off) .. 3, undefined: the car has not said (kind: 'heat' | 'cool')
  *   s.set(seat, kind, level)   -> { ok, why }; s.job(seat, kind) -> the last request { level, status, why } or null
  *   s.occupancy(seat)          'person', 'child' (front passenger only), 'empty', 'none' (no sensor), undefined
+ *   s.cabinC()                 temperature in the cabin (6 .. 31 °C, 6 also stands for colder)
  *   s.tempC(), s.state         outside temperature; the car's state (10 = ready to drive, 7 and up = ignition on)
  *
  * Names, types and default values are those of the car's own catalog (/etc/oap/someip/someip-interfaces.json).
@@ -15,6 +16,7 @@
  * BMW's own seat automation (seatAutoClimate*, operationAutomaticSwitchDriverSeat) is neither read nor written.
  */
 const CLIMATE = 'de.bmw.infotainment.climate.Climate';
+const CLIMATE2 = 'de.bmw.infotainment.climate.Climate2';
 const ENV = 'de.bmw.infrastructure.EnvironmentalInformation';
 const CDS2 = 'de.bmw.infotainment.vehicle.CDS2';
 const CONDITION = 'de.bmw.infrastructure.VehicleCondition';
@@ -65,7 +67,7 @@ class Seats {
         this.allowed = o.allowed || (() => true);          // false: Stop all is on
         this.setTimer = o.setTimer || setTimeout; this.clearTimer = o.clearTimer || clearTimeout;
         this.levels = {}; this.occ = {}; this.jobs = {}; this.raw = {};
-        this.temp = undefined; this.state = undefined;
+        this.temp = this.cabin = undefined; this.state = undefined;
         this.climate = null; this.subs = []; this.listeners = [];
     }
 
@@ -104,6 +106,12 @@ class Seats {
                 this.temp = typeof raw === 'number' && raw >= 0 && raw < 255 ? raw * 0.5 - 40 : undefined;
                 this.changed();
             } }),
+            // 0.1 °C steps from 6 °C, 251 and up: no value
+            watch(CLIMATE2, { statusTemperatureInside: (v) => {
+                const raw = v && v.temperatureInside;
+                this.cabin = typeof raw === 'number' && raw >= 0 && raw < 251 ? Math.round(raw + 60) / 10 : undefined;
+                this.changed();
+            } }, { pollMs: POLL_MS }),
             watch(CDS2, { statusSeatOccupancy: (v) => {
                 this.note('statusSeatOccupancy', v);
                 Object.keys(SEATS).forEach((s) => { this.occ[s] = OCCUPANCY[v && v['statusSeatOccupying' + SEATS[s].occ]]; });
@@ -123,6 +131,7 @@ class Seats {
     level(seat, kind) { return this.levels[seat + '.' + kind]; }
     occupancy(seat) { return this.occ[seat]; }
     tempC() { return this.temp; }
+    cabinC() { return this.cabin; }
     job(seat, kind) { return this.jobs[seat + '.' + kind] || null; }
 
     gotLevel(seat, kind, n) {
@@ -175,4 +184,4 @@ class Seats {
     }
 }
 
-module.exports = { Seats, SEATS, KINDS, levelOf, request, CLIMATE, WRITE, TRIES, TRY_MS };
+module.exports = { Seats, SEATS, KINDS, levelOf, request, CLIMATE, CLIMATE2, WRITE, TRIES, TRY_MS };

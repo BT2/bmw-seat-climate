@@ -3,13 +3,16 @@
  * auto.js - Seat Climate's own automation: heating below, ventilation above an outside temperature, per seat.
  *
  *   const a = new Auto({ seats, settings, file, log, allowed }); a.load(); setInterval(() => a.tick(), 1000);
- *   a.conf(seat, kind)                  { on, limit (°C), level 1..3, minutes (0: no limit) }
+ *   a.conf(seat, kind)                  { on, limit (°C), level 1..3, minutes (0: no limit), late 'off' | 'cold' | 'on' }
  *   a.change(seat, kind, field, value)  a choice of the user's, saved with the app's settings
  *   a.step(seat, kind, field, dir)      the same, one step up (1) or down (-1)
  *   a.byHand(seat, kind)                the user set this level on the app's screen
  *   a.text(seat, kind)                  what it is doing, for the screen
  *
- * A drive is the time the car is ready to drive (state 10). In a drive each function of each seat is:
+ * A drive is the time the car is ready to drive (state 10); a stop shorter than STOP is part of it: what is done stays
+ * done, and what the stop cut short goes on with the time it had left. Someone who gets in after the first EARLY of a
+ * drive (not the driver) is late: "late" says whether the function still starts by itself for them: never ('off'), always
+ * ('on'), or heating only while the cabin is below COLD_CABIN ('cold'). In a drive each function of each seat is:
  *   idle      waiting: starts as soon as the temperature is past the limit, someone sits there (not asked of the
  *             driver's seat), and neither heating nor ventilation of the seat is on
  *   starting  asked for, not confirmed yet       on     running, "ran" counts its time
@@ -26,14 +29,17 @@ const HOLD = 30000;                     // before it goes off: the seat empty, o
 const BACK = 2;                         // °C past the limit before a function without a time goes off
 const APART = 4;                        // °C between heating's limit and ventilation's
 const DIFFERS = 6500;                   // another level for longer than one poll (seats.js): changed by hand
-const DRIVE_OVER = 10000;               // not ready to drive for this long: the drive is over
-const SAME_DRIVE = 600000;              // the app back after less than this: still the same drive
-const TAKE_OVER = 1200000, TAKE_IN = 60000; // the car switches the seats back on after a short stop: ours again
+const STOP = 900000;                    // not ready to drive for less than this: still the same drive
+const EARLY = 300000;                   // the start of a drive: who gets in now is not late
+const COLD_CABIN = 15;                  // °C in the cabin: below it 'cold' heats for someone late too
+const TAKE_OVER = 1200000, TAKE_IN = 60000; // the car switches the seats back on itself after a stop: ours again
+const DROPPED = 15000;                  // a level gone this soon after a stop: the car dropped it, nobody's hand
 const SAVE = 60000, MAX_TICK = 5000;
-const DEFAULTS = { heat: { on: false, limit: 0, level: 2, minutes: 10 }, cool: { on: false, limit: 18, level: 2, minutes: 10 } };
+const DEFAULTS = { heat: { on: false, limit: 0, level: 2, minutes: 10, late: 'off' }, cool: { on: false, limit: 18, level: 2, minutes: 10, late: 'on' } };
 const LIMITS = { min: -20, max: 35 };
 const MINUTES = [0, 1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 50, 60];
-const FIELDS = { on: 'Auto', limit: 'Limit', level: 'Level', minutes: 'Minutes' };
+const FIELDS = { on: 'Auto', limit: 'Limit', level: 'Level', minutes: 'Minutes', late: 'Late' };
+const LATE = { heat: ['off', 'cold', 'on'], cool: ['off', 'on'] };
 const OTHER = { heat: 'cool', cool: 'heat' };
 const NAME = { heat: 'heating', cool: 'ventilation' };
 const EMPTY = { empty: 'nobody on the seat', child: 'child seat', none: 'no seat sensor' };
@@ -44,6 +50,7 @@ const valid = {
     limit: (v) => Number.isInteger(v) && v >= LIMITS.min && v <= LIMITS.max,
     level: (v) => v === 1 || v === 2 || v === 3,
     minutes: (v) => MINUTES.indexOf(v) >= 0,
+    late: (v, kind) => LATE[kind].indexOf(v) >= 0,
 };
 const isRear = (seat) => seat === 'rearLeft' || seat === 'rearRight';
 const fresh = () => ({ phase: 'idle', ran: 0, level: 0, then: '', away: 0, differs: 0, past: 0, check: false, prev: 0 });
@@ -58,21 +65,25 @@ class Auto {
         this.keys = []; this.st = {};
         Object.keys(SEATS).forEach((seat) => Object.keys(KINDS).forEach((kind) => this.keys.push({ seat, kind, key: seat + '.' + kind })));
         this.reset();
-        this.driving = false; this.driveMs = 0; this.gone = 0; this.unsaved = 0; this.last = null; this.ended = null;
+        this.driving = false; this.parked = false; this.leftAt = 0; this.driveMs = 0; this.sinceMs = 0; this.unsaved = 0; this.last = null; this.ended = null;
         this.handAt = {};
     }
 
-    reset() { this.keys.forEach((k) => { this.st[k.key] = fresh(); }); }
+    reset() {
+        this.keys.forEach((k) => { this.st[k.key] = fresh(); });
+        this.sat = {};                  // who sits where: { in, at (ms into the drive), away }
+        Object.keys(SEATS).forEach((seat) => { this.sat[seat] = { in: false, at: 0, away: 0 }; });
+    }
 
     /* ---------- the user's choices ---------- */
     conf(seat, kind) {
         const c = {};
-        Object.keys(FIELDS).forEach((f) => { const v = this.settings.get(setting(seat, kind, f)); c[f] = valid[f](v) ? v : DEFAULTS[kind][f]; });
+        Object.keys(FIELDS).forEach((f) => { const v = this.settings.get(setting(seat, kind, f)); c[f] = valid[f](v, kind) ? v : DEFAULTS[kind][f]; });
         return c;
     }
 
     change(seat, kind, field, value) {
-        if (!valid[field](value)) return;
+        if (!valid[field](value, kind)) return;
         if (field === 'limit') {
             const o = this.conf(seat, OTHER[kind]).limit;
             value = kind === 'heat' ? Math.min(value, o - APART) : Math.max(value, o + APART);
@@ -104,30 +115,47 @@ class Auto {
         const state = this.seats.state;
         if (state === undefined) return;
         if (state !== DRIVE) {
-            if (this.driving && (this.gone += dt) >= DRIVE_OVER) this.endDrive();
+            if (this.driving && !this.parked) { this.parked = true; this.leftAt = this.wall(); this.save(); }
+            if (this.driving && !this.shortStop()) this.endDrive();
             return;
         }
-        this.gone = 0;
+        if (this.driving && this.parked) { if (this.shortStop()) this.resume(); else this.endDrive(); }
         if (!this.driving) this.beginDrive();
-        this.driveMs += dt;
+        this.driveMs += dt; this.sinceMs += dt;
+        Object.keys(SEATS).forEach((seat) => this.sits(seat, dt));
         if (this.allowed()) this.keys.forEach((k) => this.one(k, dt));
         this.unsaved += dt;
         if (this.unsaved >= SAVE) this.save();
     }
 
+    shortStop() { const ago = this.wall() - this.leftAt; return ago >= 0 && ago < STOP; }
+
     beginDrive() {
-        this.driving = true; this.driveMs = 0;
+        const st = Object.assign({}, this.st);
+        this.reset(); this.driving = true; this.parked = false; this.driveMs = this.sinceMs = 0;
         // set by hand just before driving off: that counts for this drive; long ago in the parked car: not
-        this.keys.forEach((k) => { const ago = this.wall() - this.handAt[k.key]; if (!(ago >= 0 && ago < SAME_DRIVE)) this.st[k.key] = fresh(); });
+        this.keys.forEach((k) => { const ago = this.wall() - this.handAt[k.key]; if (ago >= 0 && ago < STOP) this.st[k.key] = st[k.key]; });
         const e = this.ended, ago = e ? this.wall() - e.at : -1;
         if (e && ago >= 0 && ago < TAKE_OVER) this.keys.forEach((k) => { this.st[k.key].prev = e.levels[k.key] || 0; });
         this.ended = null;
         this.log.info('auto: a drive begins'); this.save();
     }
 
+    /** Ready to drive again after a short stop (or the app is back): what was on goes on with the time it had left. */
+    resume() {
+        this.parked = false; this.sinceMs = 0;
+        this.log.info('auto: the drive goes on');
+        this.keys.forEach((k) => {
+            const s = this.st[k.key], was = s.phase;
+            if (was === 'on' || was === 'starting') { this.to(k.key, 'idle', 'after a stop'); s.prev = s.level; }
+            if (was === 'stopping') s.check = true;
+        });
+        this.save();
+    }
+
     endDrive() {
-        this.ended = this.running(this.wall());
-        this.driving = false; this.gone = 0; this.reset();
+        this.ended = this.running(this.leftAt);
+        this.driving = this.parked = false; this.reset();
         this.log.info('auto: the drive is over'); this.save();
     }
 
@@ -135,6 +163,21 @@ class Auto {
         const levels = {};
         this.keys.forEach((k) => { const s = this.st[k.key]; if (s.phase === 'on' || s.phase === 'starting') levels[k.key] = s.level; });
         return { at, levels };
+    }
+
+    /** Who sits there, and since when: up for less than HOLD is not gone; a silent sensor changes nothing. */
+    sits(seat, dt) {
+        const o = this.seats.occupancy(seat), p = this.sat[seat];
+        if (o === undefined) return;
+        if (o === 'person') { if (!p.in) { p.in = true; p.at = this.driveMs; } p.away = 0; } else if (p.in && (p.away += dt) >= HOLD) p.in = false;
+    }
+
+    /** '', or why this function does not start by itself for someone who got in later. */
+    lateNo(seat, kind) {
+        const p = this.sat[seat], late = this.conf(seat, kind).late, cabin = this.seats.cabinC();
+        if (seat === 'driver' || !p.in || p.at <= EARLY || late === 'on') return '';
+        if (late === 'off') return 'got in later, Late entry is off';
+        return cabin === undefined ? 'got in later, no cabin temperature' : cabin < COLD_CABIN ? '' : 'got in later, the cabin is warm';
     }
 
     to(key, phase, why) {
@@ -148,12 +191,11 @@ class Auto {
     /* ---------- one function of one seat ---------- */
     one(k, dt) {
         const s = this.st[k.key], c = this.conf(k.seat, k.kind), n = this.seats.level(k.seat, k.kind), active = this.active(k.seat, k.kind);
-        // the app was restarted while a request was out: the seat says how it went
+        // a stop of the car or a restart of the app came between while it was switching off: the seat says how it went
         if (s.check) {
             if (n === undefined) return;
-            if (s.phase === 'starting') this.to(k.key, n === s.level ? 'on' : 'idle', 'after a restart');
-            else if (s.phase === 'stopping') { if (n) this.stop(k, s.then, 'after a restart'); else this.to(k.key, s.then, 'after a restart'); }
             s.check = false;
+            if (n) this.stop(k, s.then, 'still on after a stop'); else this.to(k.key, s.then, 'off after a stop');
         }
         if (s.phase === 'on') this.whileOn(k, s, c, n, active, dt);
         else if (s.phase === 'idle' && active) this.whileIdle(k, s, c, n);
@@ -162,17 +204,20 @@ class Auto {
     whileIdle(k, s, c, n) {
         if (n) {
             // on, but not by us in this drive: the car's own memory of what we had on before a short stop, or the user
-            if (s.prev === n && this.driveMs <= TAKE_IN) { s.level = n; s.ran = 0; this.to(k.key, 'on', 'the car went on with it'); } else this.to(k.key, 'manual', 'already on');
+            if (s.prev === n && this.sinceMs <= TAKE_IN) { s.level = n; this.to(k.key, 'on', 'the car went on with it'); } else this.to(k.key, 'manual', 'already on');
             return;
         }
         const t = this.seats.tempC(), wanted = t !== undefined && (k.kind === 'heat' ? t < c.limit : t > c.limit);
         const free = n === 0 && !this.seats.level(k.seat, OTHER[k.kind]) && !this.busy(k.seat, OTHER[k.kind]);
-        if (wanted && free && this.seated(k.seat)) this.start(k, c.level, t + ' °C');
+        if (!wanted || !free || !this.seated(k.seat) || this.lateNo(k.seat, k.kind)) return;
+        if (c.minutes && s.ran >= c.minutes * 60000) this.to(k.key, 'done', 'no time left'); else this.start(k, c.level, t + ' °C');
     }
 
     whileOn(k, s, c, n, active, dt) {
         if (n !== undefined && n !== s.level) {
-            if ((s.differs += dt) >= DIFFERS) this.to(k.key, 'manual', 'level ' + n + ' set by hand');
+            if ((s.differs += dt) < DIFFERS) return;
+            if (n === 0 && s.prev && this.sinceMs <= DROPPED) this.to(k.key, 'idle', 'the car dropped it at the stop');
+            else this.to(k.key, 'manual', 'level ' + n + ' set by hand');
             return;
         }
         s.differs = 0;
@@ -214,7 +259,9 @@ class Auto {
             if (this.st[k.key] !== s || s.phase !== phase || s.asked !== id) return;
             // no time left over for the next start in this drive when the temperature, not the time, ended it
             if (r.ok && then === 'idle' && !this.conf(k.seat, k.kind).minutes) s.ran = 0;
-            this.to(k.key, r.ok ? then : 'failed', r.ok ? '' : r.why);
+            // the car switched off meanwhile: nothing failed, the seats are off with it
+            const off = !r.ok && this.seats.state !== DRIVE;
+            this.to(k.key, r.ok ? then : off ? (phase === 'starting' ? 'idle' : then) : 'failed', r.ok ? '' : r.why);
         });
     }
 
@@ -225,7 +272,7 @@ class Auto {
         const st = {};
         this.keys.forEach((k) => { const s = this.st[k.key]; if (s.phase !== 'idle' || s.ran) st[k.key] = { phase: s.phase, ran: Math.round(s.ran), level: s.level, then: s.then }; });
         try {
-            fs.writeFileSync(this.file + '.tmp', JSON.stringify({ at: this.wall(), driving: this.driving, st, ended: this.ended }));
+            fs.writeFileSync(this.file + '.tmp', JSON.stringify({ at: this.parked ? this.leftAt : this.wall(), driving: this.driving, driveMs: Math.round(this.driveMs), st, sat: this.sat, ended: this.ended }));
             fs.renameSync(this.file + '.tmp', this.file);
         } catch (e) { this.log.warn('auto: not saved: ' + e); }
     }
@@ -240,10 +287,11 @@ class Auto {
             const v = d.st[k.key];
             if (!v || ['idle', 'starting', 'on', 'stopping', 'done', 'manual', 'failed'].indexOf(v.phase) < 0) return;
             Object.assign(this.st[k.key], { phase: v.phase, ran: Number(v.ran) || 0, level: Number(v.level) || 0,
-                then: v.then === 'done' ? 'done' : 'idle', check: v.phase === 'starting' || v.phase === 'stopping' });
+                then: v.then === 'done' ? 'done' : 'idle' });
         });
-        const ago = this.wall() - d.at;
-        if (ago >= 0 && ago < SAME_DRIVE) { this.driving = true; this.driveMs = TAKE_IN + 1; this.log.info('auto: the drive goes on after a restart'); } else { this.ended = this.running(d.at); this.reset(); }
+        Object.keys(SEATS).forEach((seat) => { const p = d.sat && d.sat[seat]; if (p) this.sat[seat] = { in: p.in === true, at: Number(p.at) || 0, away: 0 }; });
+        // as after a stop: tick() goes on with it, or ends it when it was too long
+        this.driving = this.parked = true; this.leftAt = Number(d.at) || 0; this.driveMs = Number(d.driveMs) || 0;
     }
 
     /* ---------- for the screen ---------- */
@@ -268,9 +316,10 @@ class Auto {
         if (t === undefined) return 'no outside temperature';
         if (!this.seated(seat)) return EMPTY[o] || 'the seat sensor is silent';
         if (this.seats.level(seat, OTHER[kind]) || this.busy(seat, OTHER[kind])) return NAME[OTHER[kind]] + ' is on';
+        if (this.lateNo(seat, kind)) return this.lateNo(seat, kind);
         if (kind === 'heat' ? t < c.limit : t > c.limit) return 'switching on';
         return 'waits for ' + (kind === 'heat' ? 'below ' : 'above ') + c.limit + ' °C';
     }
 }
 
-module.exports = { Auto, DEFAULTS, MINUTES };
+module.exports = { Auto, DEFAULTS, MINUTES, LATE, COLD_CABIN };

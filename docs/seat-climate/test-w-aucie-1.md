@@ -1,4 +1,4 @@
-# Seat Climate 0.2.1: pierwszy test w aucie
+# Seat Climate 0.3.0: pierwszy test w aucie
 
 Potrzebne: pendrive (FAT32 lub exFAT), laptop z kluczem SSH do pobrania logu, około 15 minut.
 Auto stoi na zewnątrz, bieg P, silnik pracuje (ekran aplikacji ma pokazać `Ready to drive`).
@@ -9,7 +9,7 @@ PowerShell, zamiast `E:` wpisz literę swojego pendrive'a:
 
 ```powershell
 New-Item -ItemType Directory -Force E:\oap
-Copy-Item "C:\Repos\bmw-seat-climate\dist\seat_climate@0.2.1.tgz" E:\oap\
+Copy-Item "C:\Repos\bmw-seat-climate\dist\seat_climate@0.3.0.tgz" E:\oap\
 ```
 
 Nie udostępniaj tego pliku nikomu: zawiera SDK BMW.
@@ -35,6 +35,7 @@ Zapisz, co się stało. Najważniejsze: czy **lampki na przyciskach foteli** zmi
 | 5 | Passenger: pusty fotel, potem ktoś siada | na dole `Empty`, potem `Occupied` |
 | 6 | Settings: Rear seats = On; Rear left i Rear right, Heating: 2, Off | grzeje właściwy fotel, lewy to lewy |
 | 7 | Settings: Rear ventilation = On; obejrzyj Rear left, potem ustaw z powrotem Off | `--` oznacza, że auto zgłasza brak wentylacji |
+| 8 | Porównaj CABIN na dole ekranu z odczuwalną temperaturą w kabinie | wartość 6-31 °C, rośnie przy grzaniu; `--` oznacza brak odczytu |
 
 `not set: the car did not confirm it` przy punkcie 1: auto nie przyjmuje zapisu. Pomiń część 4 i pobierz log.
 
@@ -44,7 +45,9 @@ Zapisz, co się stało. Najważniejsze: czy **lampki na przyciskach foteli** zmi
    Grzanie ma włączyć się od razu i zgasnąć po minucie (`done for this drive`).
 2. Wyłącz i włącz AUTO: grzanie rusza ponownie. Zmień poziom przyciskiem w aucie: po kilku sekundach aplikacja ma
    pokazać `set by hand, paused for this drive` i już nic nie zmieniać.
-3. Na koniec ustaw swoje wartości albo wyłącz AUTO.
+3. LATE ENTRY (tylko pasażer i tył) sprawdzisz przy okazji zwykłej jazdy: ktoś wsiada po ponad 5 minutach.
+   Off: nic się nie włącza, `got in later, Late entry is off`. On: włącza się od razu.
+4. Na koniec ustaw swoje wartości albo wyłącz AUTO.
 
 ## 5. Log
 

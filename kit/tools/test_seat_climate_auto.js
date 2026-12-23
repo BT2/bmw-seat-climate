@@ -7,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const APP = path.join(__dirname, '..', '..', 'apps', 'seat_climate');
-const { Seats, SEATS, KINDS, CLIMATE } = require(path.join(APP, 'seats.js'));
+const { Seats, SEATS, KINDS, CLIMATE, CLIMATE2 } = require(path.join(APP, 'seats.js'));
 const { Auto } = require(path.join(APP, 'auto.js'));
 
 let checks = 0;
@@ -42,6 +42,7 @@ async function make(sets, opts) {
         x.auto.load();
         Object.keys(SEATS).forEach((s) => Object.keys(KINDS).forEach((k) => x.level(s, k, x.lv[s + '.' + k] || 0)));
         if (x.temp !== undefined) x.setTemp(x.temp);
+        if (x.cabin !== undefined) x.setCabin(x.cabin);
         if (x.occ) x.sit(x.occ);
         if (x.car) x.state(x.car);
     };
@@ -50,6 +51,9 @@ async function make(sets, opts) {
         const f = KINDS[k].status + SEATS[s].field; x.h[CLIMATE][f]({ [KINDS[k].member + SEATS[s].field]: n });
     };
     x.setTemp = (c) => { x.temp = c; x.h['de.bmw.infrastructure.EnvironmentalInformation'].ExteriorTemperature({ temperatureExterior: c === null ? 255 : (c + 40) * 2 }); };
+    x.setCabin = (c) => { x.cabin = c; x.h[CLIMATE2].statusTemperatureInside({ temperatureInside: Math.round((c - 6) * 10) }); };
+    /** The car switched off for s seconds (its seats go off with it), then ready to drive again. */
+    x.stopFor = async (s) => { x.state(5); Object.keys(x.lv).forEach((k) => { const q = k.split('.'); if (x.lv[k] < 4) x.level(q[0], q[1], 0); }); await x.run(s); x.state(10); };
     x.sit = (o) => { x.occ = o; const v = {}; Object.keys(o).forEach((s) => { v['statusSeatOccupying' + SEATS[s].occ] = o[s]; }); x.h['de.bmw.infotainment.vehicle.CDS2'].statusSeatOccupancy(v); };
     x.state = (n) => { x.car = n; x.h['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({ statusConditionVehicle: n }); };
     /** s seconds, a tick in each. */
@@ -70,7 +74,7 @@ const take = (x) => x.sent.splice(0);
 const tests = {
     async 'installed: nothing is switched on'() {
         const x = await make({}); x.setTemp(-15); x.state(10); await x.run(120); x.setTemp(35); await x.run(120);
-        eq(x.sent, [], 'nothing sent'); eq(x.auto.conf('driver', 'heat'), { on: false, limit: 0, level: 2, minutes: 10 }, 'defaults');
+        eq(x.sent, [], 'nothing sent'); eq(x.auto.conf('driver', 'heat'), { on: false, limit: 0, level: 2, minutes: 10, late: 'off' }, 'defaults');
         eq(x.auto.conf('driver', 'cool').limit, 18, 'ventilation above 18');
     },
     async 'heating below the limit at once, off after 10 minutes, not again in the drive'() {
@@ -108,7 +112,7 @@ const tests = {
     async 'changed by hand in the car: paused until the next drive'() {
         const x = await make(heat); x.state(10); x.setTemp(-5); await x.run(35); take(x);
         x.level('driver', 'heat', 0); await x.run(900); eq([x.sent, x.phase('driver.heat')], [[], 'manual'], 'switched off: stays off');
-        x.state(5); await x.run(15); x.state(10); await x.run(35); eq(take(x), ['driver.heat=2'], 'the next drive');
+        await x.stopFor(600); await x.run(35); eq(x.sent, [], 'a short stop: still the same drive'); await x.stopFor(910); await x.run(35); eq(take(x), ['driver.heat=2'], 'the next drive');
         x.level('driver', 'heat', 3); await x.run(900); eq([x.sent, x.lv['driver.heat']], [[], 3], 'turned up: left alone, not timed out');
     },
     async 'one late old value is no change by hand'() {
@@ -120,7 +124,7 @@ const tests = {
         x.auto.change('driver', 'heat', 'on', false); x.auto.change('driver', 'heat', 'on', true); await x.run(35); eq(x.sent, ['driver.heat=2'], 'again');
     },
     async 'set on the screen while parked, long before the drive: does not count'() {
-        const x = await make(heat); x.state(7); x.setTemp(-5); x.auto.byHand('driver', 'heat'); await x.run(700); x.state(10); await x.run(35); eq(x.sent, ['driver.heat=2'], 'started');
+        const x = await make(heat); x.state(7); x.setTemp(-5); x.auto.byHand('driver', 'heat'); await x.run(1000); x.state(10); await x.run(35); eq(x.sent, ['driver.heat=2'], 'started');
     },
     async 'already on: not touched; the other function on: waits'() {
         const x = await make(Object.assign({}, heat)); x.level('driver', 'heat', 1); x.state(10); x.setTemp(-5); await x.run(900); eq(x.sent, [], 'level 1 by hand stays');
@@ -133,12 +137,12 @@ const tests = {
         const y = await make(heat); y.level('driver', 'cool', 15); y.state(10); y.setTemp(-5); await y.run(35); eq(y.sent, ['driver.heat=2'], 'heating works without ventilation');
     },
     async 'passenger: only a person; the seat left: off, and back with the time left'() {
-        const x = await make({ passengerHeatAuto: true }); x.state(10); x.setTemp(-5); await x.run(60); eq(x.sent, [], 'sensor silent');
+        const x = await make({ passengerHeatAuto: true, passengerHeatLate: 'on' }); x.state(10); x.setTemp(-5); await x.run(60); eq(x.sent, [], 'sensor silent');
         x.sit({ passenger: 0 }); await x.run(60); x.sit({ passenger: 1 }); await x.run(60); x.sit({ passenger: 4 }); await x.run(60); eq(x.sent, [], 'empty, child seat, no sensor');
         x.sit({ passenger: 3 }); await x.run(35); eq(take(x), ['passenger.heat=2'], 'a person');
-        await x.run(300); x.sit({ passenger: 0 }); await x.run(20); x.sit({ passenger: 3 }); await x.run(20); eq(x.sent, [], '20 s up: stays');
+        await x.run(60); x.sit({ passenger: 0 }); await x.run(20); x.sit({ passenger: 3 }); await x.run(20); eq(x.sent, [], '20 s up: stays');
         x.sit({ passenger: 0 }); await x.run(35); eq(take(x), ['passenger.heat=0'], 'left'); x.sit({ passenger: 3 }); await x.run(35); eq(take(x), ['passenger.heat=2'], 'back');
-        await x.run(260); eq(take(x), ['passenger.heat=0'], 'about 4 min were left');
+        await x.run(380); eq(x.sent, [], 'still on'); await x.run(60); eq(take(x), ['passenger.heat=0'], 'the time left, not 10 min anew');
     },
     async 'rear seats: only when switched on in the settings'() {
         const x = await make({ rearLeftHeatAuto: true, rearRightCoolAuto: true, rearRightCoolLimit: -10, rearRightHeatLimit: -14 }); x.state(10); x.setTemp(-5); x.sit({ rearLeft: 3, rearRight: 3 });
@@ -181,10 +185,53 @@ const tests = {
         const x = await make(heat); x.deaf = true; x.state(10); x.setTemp(-5); await x.run(1); eq([take(x).length, x.phase('driver.heat')], [1, 'starting'], 'asked');
         x.deaf = false; x.lv['driver.heat'] = 2; await x.boot(); await x.run(3); eq(x.phase('driver.heat'), 'on', 'it was taken'); await x.run(600); eq(take(x), ['driver.heat=0'], 'and timed');
     },
-    async 'a drive ends; a short stop, the car goes on by itself: timed again'() {
-        const x = await make(heat); x.state(10); x.setTemp(-5); await x.run(100); take(x); x.state(5); x.level('driver', 'heat', 0); await x.run(300); eq(x.sent, [], 'nothing sent when parked');
-        x.level('driver', 'heat', 2); x.state(10); await x.run(5); eq(x.phase('driver.heat'), 'on', 'ours'); await x.run(600); eq(take(x), ['driver.heat=0'], 'timed');
-        const y = await make(heat); y.state(10); y.setTemp(-5); await y.run(100); take(y); y.state(5); await y.run(1300); y.state(10); await y.run(900); eq(y.sent, [], 'after more than 20 min: somebody else\'s');
+    async 'a short stop: what was done stays done'() {
+        const x = await make(heat); x.state(10); x.setTemp(-5); await x.run(700); eq(take(x), ['driver.heat=2', 'driver.heat=0'], 'done');
+        await x.stopFor(300); await x.run(900); await x.stopFor(890); await x.run(100); eq(x.sent, [], 'not again'); await x.stopFor(901); await x.run(5); eq(x.sent, ['driver.heat=2'], 'after 15 min: a new drive');
+    },
+    async 'a short stop in the middle: the time left, whether the car goes on by itself or not'() {
+        for (const byItself of [false, true]) {
+            const x = await make(heat); x.state(10); x.setTemp(-5); await x.run(241); take(x); await x.stopFor(300);
+            if (byItself) { await x.run(0); x.level('driver', 'heat', 2); }
+            await x.run(340); eq(take(x), byItself ? [] : ['driver.heat=2'], 'on, by itself ' + byItself); await x.run(40); eq(take(x), ['driver.heat=0'], '10 min in all');
+        }
+    },
+    async 'a short stop with an old level still reported: on again, not taken for a hand'() {
+        const x = await make(heat); x.state(10); x.setTemp(-5); await x.run(100); take(x); x.state(5); await x.run(60); x.state(10); await x.run(2); x.level('driver', 'heat', 0); await x.run(12); eq(x.sent, ['driver.heat=2'], 'on again');
+        x.level('driver', 'heat', 0); await x.run(60); eq([x.sent.length, x.phase('driver.heat')], [1, 'manual'], 'later: by hand');
+    },
+    async 'the car switched off while a request is out: nothing failed'() {
+        const x = await make(heat); x.deaf = true; x.state(10); x.setTemp(-5); await x.run(1); x.state(5); await x.run(60); x.deaf = false; x.state(10); take(x); await x.run(5); eq(take(x), ['driver.heat=2'], 'asked again');
+        x.deaf = true; await x.run(596); eq(x.phase('driver.heat'), 'stopping', 'switching off'); await x.stopFor(60); await x.run(60); eq(x.phase('driver.heat'), 'done', 'done');
+    },
+    async 'the app ended at the stop: goes on with the time left; after a long stop anew'() {
+        const x = await make(heat); x.state(10); x.setTemp(-5); await x.run(300); take(x); x.lv['driver.heat'] = 0; x.car = 5; x.t += 400000; await x.boot(); x.state(10); await x.run(290); eq(take(x), ['driver.heat=2'], 'on again'); await x.run(80); eq(take(x), ['driver.heat=0'], 'not 10 min anew');
+        x.t += 1000000; await x.boot(); await x.run(5); eq(take(x), ['driver.heat=2'], 'a new drive');
+    },
+    async 'after 15 to 20 min the car may still go on by itself: ours, with the full time'() {
+        const x = await make(heat); x.state(10); x.setTemp(-5); await x.run(100); take(x); await x.stopFor(1000); x.level('driver', 'heat', 2); await x.run(590); eq(x.sent, [], 'on'); await x.run(30); eq(take(x), ['driver.heat=0'], 'timed');
+        const y = await make(heat); y.state(10); y.setTemp(-5); await y.run(100); take(y); await y.stopFor(1300); y.level('driver', 'heat', 2); await y.run(900); eq(y.sent, [], 'after more than 20 min: somebody else\'s');
+    },
+    async 'late entry: heating off, ventilation on, unless chosen otherwise'() {
+        const x = await make({ passengerHeatAuto: true }); x.sit({ passenger: 0 }); x.state(10); x.setTemp(-5); await x.run(295); x.sit({ passenger: 3 }); await x.run(3); eq(x.sent, ['passenger.heat=2'], 'within 5 min: not late');
+        const y = await make({ passengerHeatAuto: true, passengerCoolAuto: true }); y.sit({ passenger: 0 }); y.state(10); y.setTemp(-5); await y.run(600); y.sit({ passenger: 3 }); await y.run(60); eq(y.sent, [], 'late: no heating');
+        eq(y.auto.text('passenger', 'heat'), 'got in later, Late entry is off', 'text'); y.auto.change('passenger', 'heat', 'late', 'on'); await y.run(2); eq(take(y), ['passenger.heat=2'], 'chosen: heating');
+        const z = await make({ passengerCoolAuto: true }); z.sit({ passenger: 0 }); z.state(10); z.setTemp(25); await z.run(600); z.sit({ passenger: 3 }); await z.run(2); eq(z.sent, ['passenger.cool=2'], 'late: ventilation');
+        const w = await make({ passengerCoolAuto: true, passengerCoolLate: 'off' }); w.sit({ passenger: 0 }); w.state(10); w.setTemp(25); await w.run(600); w.sit({ passenger: 3 }); await w.run(60); eq(w.sent, [], 'ventilation off too');
+    },
+    async 'late entry by the cabin: heating only while it is below 15'() {
+        const x = await make({ passengerHeatAuto: true, passengerHeatLate: 'cold' }); x.sit({ passenger: 0 }); x.state(10); x.setTemp(-5); await x.run(600); x.sit({ passenger: 3 }); await x.run(30); eq(x.sent, [], 'cabin unknown');
+        x.setCabin(15); await x.run(30); eq(x.sent, [], '15'); x.setCabin(14.9); await x.run(2); eq(take(x), ['passenger.heat=2'], '14.9'); x.setCabin(22); await x.run(300); eq(x.sent, [], 'warm later: its time still counts');
+        const y = await make({ passengerHeatAuto: true, passengerHeatLate: 'cold' }); y.setCabin(25); y.sit({ passenger: 3 }); y.state(10); y.setTemp(-5); await y.run(2); eq(y.sent, ['passenger.heat=2'], 'from the start: the cabin is not asked');
+        x.values.passengerCoolLate = 'cold'; eq(x.auto.conf('passenger', 'cool').late, 'on', 'not a choice of the ventilation');
+    },
+    async 'late is about getting in: on board from the start, cold later; the driver never'() {
+        const x = await make({ passengerHeatAuto: true, driverHeatAuto: true }); x.sit({ driver: 0, passenger: 3 }); x.state(10); x.setTemp(5); await x.run(1200); x.setTemp(-1); await x.run(2); eq(x.sent.sort(), ['driver.heat=2', 'passenger.heat=2'], 'both');
+    },
+    async 'late entry over a short stop and a restart'() {
+        const x = await make({ passengerHeatAuto: true }); x.sit({ passenger: 0 }); x.state(10); x.setTemp(-5); await x.run(1200); await x.stopFor(120); x.sit({ passenger: 3 }); await x.run(60); eq(x.sent, [], 'picked up at a short stop after 20 min: late');
+        await x.boot(); await x.run(60); eq(x.sent, [], 'late after a restart too'); await x.stopFor(1000); await x.run(2); eq(x.sent, ['passenger.heat=2'], 'a new drive: not late');
+        const y = await make({ passengerHeatAuto: true }); y.sit({ passenger: 3 }); y.state(10); y.setTemp(-5); await y.run(400); take(y); await y.stopFor(200); await y.run(2); eq(y.sent, ['passenger.heat=2'], 'on board before the stop: the rest of the time');
     },
     async 'a glitch of the car state ends no drive'() {
         const x = await make(heat); x.state(10); x.setTemp(-5); await x.run(700); eq(take(x).length, 2, 'on and off'); x.state(8); await x.run(5); x.state(10); await x.run(100); eq(x.sent, [], 'same drive');
