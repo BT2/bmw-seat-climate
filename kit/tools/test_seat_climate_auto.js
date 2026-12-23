@@ -33,7 +33,7 @@ async function make(sets, opts) {
             set: async (p, f, v, ms) => { await x.turn; return p.setValue(f, v, ms); },
         };
         const car = {
-            callMethod: async (m, v) => { if (m !== 'requestHeating') return; const n = v.heating ? 1 : 0; x.sent.push('driver.wheel=' + n); if (!x.deaf) x.level('driver', 'wheel', n); },
+            callMethod: async (m, v) => { if (m !== 'requestHeating') return; if (!Array.isArray(v.requestor)) throw new Error('requestor: Not an array'); const n = v.heating ? 1 : 0; x.sent.push('driver.wheel=' + n); if (!x.deaf) x.level('driver', 'wheel', n); },
             setValue: async (field, v) => {
                 Object.keys(SEATS).forEach((s) => Object.keys(KINDS).forEach((k) => {
                     const m = /^STUFE_(\d)$/.exec(v[KINDS[k].op + SEATS[s].op]);

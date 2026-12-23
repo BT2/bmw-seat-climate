@@ -18,7 +18,7 @@ function make(opts) {
     let t = 0, timers = [], id = 0;
     const h = {}, subs = {}, sent = [], logs = [];
     const signals = {
-        watch: async (iface, inst, handlers) => { h[iface] = Object.assign(h[iface] || {}, handlers); return (subs[iface] = { proxy: { callMethod: async (method, v) => { sent.push({ iface, method, v }); }, setValue: async (field, v) => { sent.push({ iface, field, v }); if (opts.reject) throw new Error('no answer'); } }, shutdown() {} }); },
+        watch: async (iface, inst, handlers) => { h[iface] = Object.assign(h[iface] || {}, handlers); return (subs[iface] = { proxy: { callMethod: async (method, v) => { if (!Array.isArray(v.requestor)) throw new Error('requestor: Not an array'); /* as the car's own binding does (its log, 0.4.2) */ sent.push({ iface, method, v }); }, setValue: async (field, v) => { sent.push({ iface, field, v }); if (opts.reject) throw new Error('no answer'); } }, shutdown() {} }); },
         // (as the kit's: the proxy is called when the turn comes)
         call: async (p, method, v, ms) => { await x.turn; return p.callMethod(method, v, ms); },
         set: async (p, field, v, ms) => { await x.turn; return p.setValue(field, v, ms); },
@@ -136,7 +136,7 @@ function make(opts) {
     eq([x.seats.level('driver', 'wheel'), x.seats.wheelFitted], [undefined, undefined], 'not said yet');
     eq([wheel(true, true, true), wheel(true, false, true), wheel(true, true, false), x.seats.wheelFitted], [1, undefined, 0, true], 'on, not available, off');
     p = x.seats.set('driver', 'wheel', 1); await flush();
-    eq(x.sent, [{ iface: WHEEL, method: 'requestHeating', v: { requestor: Buffer.from([0, 0, 0, 0, 0]), heating: true } }], 'one call'); wheel(true, true, true);
+    eq(x.sent, [{ iface: WHEEL, method: 'requestHeating', v: { requestor: [0, 0, 0, 0, 0], heating: true } }], 'one call'); wheel(true, true, true);
     eq((await p).ok, true, 'confirmed'); p = x.seats.set('driver', 'wheel', 0); await flush(); eq(x.sent[1].v.heating, false, 'off'); await x.at(TRY_MS * 10);
     eq([(await p).ok, x.sent.length], [false, 4], 'never confirmed: 3 tries');
     x.state(5); eq([(await x.seats.set('driver', 'wheel', 0)).ok, x.sent.length], [false, 4], 'ignition off: nothing sent');

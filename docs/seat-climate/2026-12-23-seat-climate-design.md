@@ -215,3 +215,11 @@ Audyt wersji 0.4.1 opisał 19 ustaleń. Skrypty audytora odtworzyły się na 0.4
 Bez zmian, bo tak uzgodniono z użytkownikiem: czas "bez limitu", start na sam pas (z ostrzeżeniem i potwierdzeniem), wznowienie
 przez przesunięcie progu, przejęcie poziomu przywróconego przez auto, sterowanie kierownicą.
 Do sprawdzenia w aucie: czy 31 w rozkładzie ciepła niczego nie zmienia i czy kierownica przyjmuje zera w `requestor`.
+
+## Uzupełnienie: kierownica i czujniki po teście 0.4.2 (0.4.3, 2026-12-23)
+
+- **Kierownica nie reagowała na aplikację**, choć odczyt działał. Log: `set driver.wheel: requestor: Not an array`. Pięć bajtów szło jako
+  Buffer, a iDrive przyjmuje w tym miejscu tylko zwykłą listę, więc polecenie w ogóle nie wychodziło. Teraz idzie lista zer. Czy auto
+  przyjmie zera, pokaże dopiero następny test.
+- **Kto siedzi w tym aucie:** działa `BeltContactSeatOccupancy` (moduł poduszek). Czujnik ma tylko fotel pasażera, a kierowca i tył
+  zgłaszają "brak systemu", więc tam decyduje pas. `SeatInformation` w tym aucie nie ma.

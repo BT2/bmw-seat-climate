@@ -1,4 +1,4 @@
-# Seat Climate 0.4.2: pierwszy test w aucie
+# Seat Climate 0.4.3: pierwszy test w aucie
 
 Potrzebne: internet w aucie (albo pendrive), laptop z kluczem SSH do pobrania logu, około 15 minut.
 Auto stoi na zewnątrz, bieg P, silnik pracuje (ekran aplikacji ma pokazać `Ready to drive`).
@@ -23,7 +23,7 @@ PowerShell na laptopie, zamiast `E:` wpisz literę swojego pendrive'a (FAT32 lub
 
 ```powershell
 New-Item -ItemType Directory -Force E:\oap
-Copy-Item "C:\Repos\bmw-seat-climate\dist\bt2_seat_climate@0.4.2.tgz" E:\oap\
+Copy-Item "C:\Repos\bmw-seat-climate\dist\bt2_seat_climate@0.4.3.tgz" E:\oap\
 ```
 
 Włóż pendrive do auta. **Sources** powinno pokazać go samo, potem **Store → Seat Climate → Install**. Jeśli aplikacji nie
@@ -79,7 +79,8 @@ Zapisz, co się stało. Najważniejsze: czy **lampki na przyciskach foteli** zmi
 
 Najprościej bez laptopa: **Settings → QR log** i zdjęcie każdej strony z kodem. Albo przez SSH:
 
-Laptop w hotspocie auta. Adres IP pokaże `python ssh_enable.py status` w folderze narzędzia SSH.
+Laptop podłączony do auta kablem ENET (Wi-Fi nie wystarczy). Po restarcie iDrive ma nowy klucz SSH, więc `scp` może ostrzec o
+zmianie klucza: wtedy dodaj `-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=<nowy pusty plik>`. Adres IP pokaże `python ssh_enable.py status` w folderze narzędzia SSH.
 
 ```powershell
 $Key = "<folder z kluczem>\id_rsa"

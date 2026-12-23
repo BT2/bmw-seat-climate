@@ -25,7 +25,7 @@ M.prototype._compile=function(src,f){
       hu.feed('de.bmw.infrastructure.VehicleCondition','VehicleCondition',{statusConditionVehicle:car.ignition?10:5});};
     setInterval(all,1000);
     const take=async(f,v)=>{if(car.obeys===false)return;for(const k in F)for(const q in Q){const m=/^STUFE_(\\d)$/.exec(v[F[k][2]+Q[q]]);if(m)lv[k+q]=Number(m[1]);}setTimeout(all,300);};
-    const ask=async(m,v)=>{if(car.obeys===false)return;if(m==='requestHeating')wheel=v.heating===true;setTimeout(all,300);};
+    const ask=async(m,v)=>{if(!Array.isArray(v.requestor))throw new Error('requestor: Not an array');if(car.obeys===false)return;if(m==='requestHeating')wheel=v.heating===true;setTimeout(all,300);};
 `+src.slice(at).replace('proxy: null, error: null','proxy: {setValue: take, callMethod: ask}, error: null').replace('call: no, set: no','call: (p,m,v)=>p.callMethod(m,v), set: (p,f,v)=>p.setValue(f,v)');
  }
  return o.call(this,src,f);

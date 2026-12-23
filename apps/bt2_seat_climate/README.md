@@ -62,12 +62,12 @@ climate, and does not unlock it. (Up to 0.4.1 it wrote a status that also has th
 
 ## Status
 
-As of version 0.4.2:
+As of version 0.4.3:
 
 | | |
 |---|---|
-| Works in the car | installing from the MGU Store, the outside temperature, heating that starts by itself |
-| Not confirmed in the car yet | which signal says that a seat is taken, setting the ventilation and the steering wheel, the cabin temperature, how it goes on after a short stop, that a request leaves the heat distribution as it was |
+| Works in the car | installing from the MGU Store, the outside temperature, the seats' levels, reading the steering wheel's heating, who sits in the passenger's seat (from the airbag unit; the rear seats only by their belts) |
+| Not confirmed in the car yet | switching the steering wheel's heating (up to 0.4.2 the car refused the request), the cabin temperature, how it goes on after a short stop, that a request leaves the heat distribution as it was |
 | Left-hand drive only | the rear seats are the car's "behind the driver" and "behind the passenger"; in a right-hand drive car left and right may be swapped |
 | Tested without a car | the rules above, on a simulated car, also in the repository's checks: `node kit/tools/test_seat_climate.js` and `node kit/tools/test_seat_climate_auto.js` |
 

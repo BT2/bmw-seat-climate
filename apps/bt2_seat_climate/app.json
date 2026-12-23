@@ -2,7 +2,7 @@
   "id": "bt2_seat_climate",
   "title": "Seat Climate",
   "description": "Seat heating, seat ventilation and steering wheel heating by the outside temperature",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "vendor": "custom",
   "loggingId": "OAB7",
   "autostart": true,

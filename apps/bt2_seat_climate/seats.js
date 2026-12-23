@@ -77,10 +77,10 @@ function request(seat, kind, level) {
     return r;
 }
 
-/** The request that switches the steering wheel's heating on (1) or off (0). */
+/** The request that switches the steering wheel's heating on (1) or off (0). The bytes as a list: the car refuses a Buffer here ("Not an array"). */
 function wheelRequest(level) {
     if (level !== 0 && level !== 1) throw new Error('no such request: wheel ' + level);
-    return { requestor: Buffer.alloc(5), heating: level === 1 };
+    return { requestor: [0, 0, 0, 0, 0], heating: level === 1 };
 }
 
 class Seats {
