@@ -1,0 +1,178 @@
+'use strict';
+/**
+ * seats.js - Seat Climate: the seats' heating and ventilation levels, read from the car and set in it.
+ *
+ *   const s = new Seats({ signals, log, allowed }); s.start();
+ *   s.level(seat, kind)        0 (off) .. 3, undefined: the car has not said (kind: 'heat' | 'cool')
+ *   s.set(seat, kind, level)   -> { ok, why }; s.job(seat, kind) -> the last request { level, status, why } or null
+ *   s.occupancy(seat)          'person', 'child' (front passenger only), 'empty', 'none' (no sensor), undefined
+ *   s.tempC(), s.state         outside temperature; the car's state (10 = ready to drive, 7 and up = ignition on)
+ *
+ * Names, types and default values are those of the car's own catalog (/etc/oap/someip/someip-interfaces.json).
+ * A request changes one level of one seat: every other field says "no action" (KEINE_AKTION; the heat distribution has
+ * no such name, its catalog default 31 is sent). Whether the car took it is read back from the seat's status, never
+ * assumed: at most TRIES requests, TRY_MS apart, a newer request for the same seat and kind replaces the older one.
+ * BMW's own seat automation (seatAutoClimate*, operationAutomaticSwitchDriverSeat) is neither read nor written.
+ */
+const CLIMATE = 'de.bmw.infotainment.climate.Climate';
+const ENV = 'de.bmw.infrastructure.EnvironmentalInformation';
+const CDS2 = 'de.bmw.infotainment.vehicle.CDS2';
+const CONDITION = 'de.bmw.infrastructure.VehicleCondition';
+const WRITE = 'operationStratificationSeatHeating';
+const TRIES = 3, TRY_MS = 2000, POLL_MS = 5000, IGNITION = 7;
+
+// field: the suffix of the status fields; occ: of the occupancy; op: of the request's fields
+const SEATS = {
+    driver: { field: 'DR', occ: 'DR', op: 'Driver' },
+    passenger: { field: 'PS', occ: 'PS', op: 'Passenger' },
+    rearLeft: { field: 'DRR', occ: 'RLH', op: 'DriverRear' },
+    rearRight: { field: 'PSR', occ: 'RRH', op: 'PassengerRear' },
+};
+const KINDS = {
+    heat: { status: 'statusSeatHeating', member: 'statusSeatHeater', op: 'oPFunctionStageSeatHeaterAIC' },
+    cool: { status: 'statusSeatClimate', member: 'statusSeatClimate', op: 'oPFunctionStageSeatClimateAIC' },
+};
+const DISTRIBUTION = 'oPStratificationSeatHeaterAIC', DISTRIBUTION_NONE = 31, NONE = 'KEINE_AKTION';
+const OTHERS = ['oPFunctionStageNeckHeaterAICDriver', 'oPFunctionStageNeckHeaterAICPassenger', 'oPFunctionNeckHeaterAICDriver',
+    'oPFunctionNeckHeaterAICPassenger', 'operationSeatHeaterAIC3Tier'];
+const OCCUPANCY = { 0: 'empty', 1: 'child', 3: 'person', 4: 'none', SITZ_NICHT_BELEGT: 'empty', SITZ_MIT_KINDERSITZ_BELEGT: 'child',
+    SITZ_BELEGT: 'person', ERKENNUNGSSYSTEM_NICHT_VORHANDEN: 'none' };
+const STATES = { PARKEN_BN_NIO: 1, PARKEN_BN_IO: 2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG: 3, WOHNEN: 5, PRUEFEN_ANALYSE_DIAGNOSE: 7,
+    FAHRBEREITSCHAFT_HERSTELLEN: 8, FAHREN: 10, FAHRBEREITSCHAFT_BEENDEN: 12 };
+// written to the log only: what the car reports with the climate in AUTO, to compare on the car
+const LOGGED = ['statusAURAPerso', 'statusACFunctionsAvailibility', 'statusSeatHeatingLamination'];
+
+/** A level as the car sends it, a number or its name: 0..3, else undefined (not filled in, invalid). */
+function levelOf(raw) {
+    const m = /^STUFE_([0-3])$/.exec(raw), n = m ? Number(m[1]) : raw;
+    return n === 0 || n === 1 || n === 2 || n === 3 ? n : undefined;
+}
+
+/** The request that sets one level of one seat and leaves everything else alone. */
+function request(seat, kind, level) {
+    if (!SEATS[seat] || !KINDS[kind] || typeof level !== 'number' || levelOf(level) === undefined) throw new Error('no such request: ' + [seat, kind, level]);
+    const r = {}, seats = Object.keys(SEATS);
+    seats.forEach((s) => { r[DISTRIBUTION + SEATS[s].op] = DISTRIBUTION_NONE; });
+    seats.forEach((s) => Object.keys(KINDS).forEach((k) => { r[KINDS[k].op + SEATS[s].op] = NONE; }));
+    OTHERS.forEach((f) => { r[f] = NONE; });
+    r[KINDS[kind].op + SEATS[seat].op] = 'STUFE_' + level;
+    return r;
+}
+
+class Seats {
+    constructor(o) {
+        this.signals = o.signals; this.log = o.log;
+        this.allowed = o.allowed || (() => true);          // false: Stop all is on
+        this.setTimer = o.setTimer || setTimeout; this.clearTimer = o.clearTimer || clearTimeout;
+        this.levels = {}; this.occ = {}; this.jobs = {}; this.raw = {};
+        this.temp = undefined; this.state = undefined;
+        this.climate = null; this.subs = []; this.listeners = [];
+    }
+
+    onChange(fn) { this.listeners.push(fn); return this; }
+    changed() { this.listeners.forEach((fn) => { try { fn(); } catch (e) { this.log.warn('seats: ' + e); } }); }
+
+    /** A raw value into the log when it is a new one. */
+    note(name, v) {
+        const s = JSON.stringify(v);
+        if (this.raw[name] === s) return;
+        this.raw[name] = s; this.log.info('car: ' + name + ' ' + s);
+    }
+
+    async start() {
+        const climate = {};
+        Object.keys(SEATS).forEach((seat) => Object.keys(KINDS).forEach((kind) => {
+            const f = KINDS[kind].status + SEATS[seat].field, m = KINDS[kind].member + SEATS[seat].field;
+            climate[f] = (v) => { this.note(f, v); this.gotLevel(seat, kind, levelOf(v && v[m])); };
+        }));
+        LOGGED.forEach((f) => { climate[f] = (v) => this.note(f, v); });
+        const watch = async (iface, handlers, opts) => {
+            const s = await this.signals.watch(iface, '1', handlers, this.log, opts);
+            this.log.info('watch ' + iface + ': ' + (s && s.error ? 'error ' + s.error : 'ok'));
+            if (s) this.subs.push(s);
+            return s;
+        };
+        const state = (v) => {
+            const raw = v && v.statusConditionVehicle, n = typeof raw === 'number' ? raw : STATES[raw];
+            if (!(n >= 1 && n <= 12) || n === this.state) return;
+            this.state = n; this.log.info('car: state ' + n); this.changed();
+        };
+        await Promise.all([
+            watch(CLIMATE, climate, { pollMs: POLL_MS }).then((s) => { this.climate = s; }),
+            watch(ENV, { ExteriorTemperature: (v) => {
+                const raw = v && v.temperatureExterior;
+                this.temp = typeof raw === 'number' && raw >= 0 && raw < 255 ? raw * 0.5 - 40 : undefined;
+                this.changed();
+            } }),
+            watch(CDS2, { statusSeatOccupancy: (v) => {
+                this.note('statusSeatOccupancy', v);
+                Object.keys(SEATS).forEach((s) => { this.occ[s] = OCCUPANCY[v && v['statusSeatOccupying' + SEATS[s].occ]]; });
+                this.changed();
+            } }),
+            watch(CONDITION, { VehicleCondition: state, vehicleConditionNoCrc: state }),
+        ]);
+        return this;
+    }
+
+    stop() {
+        Object.keys(this.jobs).forEach((k) => this.finish(this.jobs[k], false, 'the app stopped'));
+        this.subs.forEach((s) => { if (s.shutdown) s.shutdown(); });
+        this.subs = []; this.climate = null;
+    }
+
+    level(seat, kind) { return this.levels[seat + '.' + kind]; }
+    occupancy(seat) { return this.occ[seat]; }
+    tempC() { return this.temp; }
+    job(seat, kind) { return this.jobs[seat + '.' + kind] || null; }
+
+    gotLevel(seat, kind, n) {
+        const key = seat + '.' + kind, j = this.jobs[key];
+        this.levels[key] = n;
+        if (j && j.status === 'sending' && j.level === n) this.finish(j, true, '');
+        this.changed();
+    }
+
+    /** Why nothing may be sent now, or ''. */
+    blocked() {
+        if (!this.allowed()) return 'Stop all is on';
+        if (this.state === undefined) return 'the car state is not known yet';
+        if (this.state < IGNITION) return 'the ignition is off';
+        return this.climate && this.climate.proxy ? '' : 'no climate service';
+    }
+
+    set(seat, kind, level) {
+        const value = request(seat, kind, level), key = seat + '.' + kind, old = this.jobs[key];
+        if (old) this.finish(old, false, 'replaced by a newer request');
+        return new Promise((resolve) => {
+            const j = this.jobs[key] = { key, level, value, status: 'sending', why: '', tries: 0, timer: null, resolve };
+            if (this.level(seat, kind) === level && !(old && old.why === 'replaced by a newer request')) this.finish(j, true, 'already at this level');
+            else this.attempt(j);
+            this.changed();
+        });
+    }
+
+    attempt(j) {
+        j.timer = null;
+        if (j.status !== 'sending') return;
+        const why = this.blocked();
+        if (why) { this.finish(j, false, why); return; }
+        if (j.tries >= TRIES) { this.finish(j, false, 'the car did not confirm it' + (j.error ? ' (' + j.error + ')' : '')); return; }
+        j.tries++;
+        this.log.info('set ' + j.key + ' to ' + j.level + ', request ' + j.tries);
+        // an error here is only noted: the seat's status decides
+        Promise.resolve().then(() => this.signals.set(this.climate.proxy, WRITE, j.value, TRY_MS))
+            .then(() => this.log.info('set ' + j.key + ': request taken'), (e) => { j.error = String((e && e.message) || e); this.log.warn('set ' + j.key + ': ' + j.error); });
+        j.timer = this.setTimer(() => this.attempt(j), TRY_MS);
+    }
+
+    finish(j, ok, why) {
+        if (j.status !== 'sending') return;
+        if (j.timer !== null) this.clearTimer(j.timer);
+        j.timer = null; j.status = ok ? 'ok' : 'failed'; j.why = why;
+        this.log.info('set ' + j.key + ' to ' + j.level + ': ' + j.status + (why ? ', ' + why : ''));
+        j.resolve({ ok, why });
+        this.changed();
+    }
+}
+
+module.exports = { Seats, SEATS, KINDS, levelOf, request, CLIMATE, WRITE, TRIES, TRY_MS };

@@ -1,0 +1,114 @@
+# Seat Climate: projekt
+
+Data: 2026-12-23. Status: zaakceptowany.
+
+## Cel
+
+Własna, darmowa aplikacja na BMW iDrive 7, która sama włącza grzanie i wentylację foteli zależnie od
+temperatury zewnętrznej. Użytkownik wybiera próg, poziom i czas. Fabryczna funkcja tego typu jest płatna.
+
+## Zakres
+
+W zakresie:
+- fotel kierowcy i pasażera: grzanie i wentylacja, automatyka i sterowanie ręczne z ekranu,
+- opcjonalnie fotele tylne, lewy i prawy: to samo, włączane przełącznikiem w ustawieniach aplikacji.
+
+Poza zakresem:
+- fabryczna automatyka BMW (`seatAutoClimate*`, `operationAutomaticSwitchDriverSeat`): aplikacja jej nie włącza ani nie zapisuje,
+- odblokowywanie funkcji, których auto nie ma,
+- trzeci rząd foteli i kierownica,
+- kod i narzędzia IterioDev (licencja PolyForm Strict).
+
+## Ustawienia
+
+Osobno dla każdego fotela oraz osobno dla grzania i wentylacji:
+
+| Ustawienie | Zakres | Grzanie | Wentylacja |
+|---|---|---|---|
+| Automatyka | wł. / wył. | wył. | wył. |
+| Próg temperatury | co 1°C | poniżej 0°C | powyżej 18°C |
+| Poziom | 1-3 | 2 | 2 |
+| Czas | 0-60 min, 0 = bez limitu | 10 min | 10 min |
+
+Dodatkowo w Settings: **Rear seats** (domyślnie wył.) oraz **Rear ventilation** (domyślnie wył., bo tylna wentylacja jest
+jeszcze rzadsza). Wyłączone: tylnych foteli nie ma na ekranie i aplikacja nic do nich nie wysyła. To przełącznik,
+a nie automatyczne wykrywanie, bo poziom 0 może znaczyć zarówno "wyłączone", jak i "auto tego nie ma".
+
+Po instalacji wszystko jest wyłączone, więc aplikacja nic nie robi, dopóki użytkownik tego nie włączy.
+
+## Działanie
+
+1. Automatyka działa tylko, gdy auto jest gotowe do jazdy (`FAHREN`).
+2. Gdy temperatura spełnia próg przez 30 s, aplikacja ustawia wybrany poziom. Może to nastąpić także w trakcie jazdy.
+3. Czas > 0: po jego upływie funkcja się wyłącza i nie wraca do końca jazdy.
+4. Czas = 0: funkcja wyłącza się dopiero 2°C za progiem (grzanie od +2°C, wentylacja od 16°C przy domyślnych progach).
+   Może włączyć się ponownie, gdy temperatura znów spełni próg.
+5. Ręczna zmiana poziomu przyciskiem wygrywa: automatyka tej funkcji na tym fotelu milknie do końca jazdy.
+6. Jeśli grzanie lub wentylacja fotela już działa, automatyka nie włącza drugiej funkcji ani nie zmienia poziomu.
+7. Pasażer: tylko gdy czujnik zgłasza osobę (`SITZ_BELEGT`). Pusty fotel lub fotelik dziecięcy: nic nie włącza, a to,
+   co sama włączyła, wyłącza.
+8. Fotele tylne: automatyka tylko przy `SITZ_BELEGT`. Z tyłu auto **nie odróżnia fotelika dziecięcego od osoby**, więc
+   aplikacja ostrzega o tym przy włączaniu automatyki. Gdy auto nie ma tylnych czujników, zostaje sterowanie ręczne.
+9. Brak ważnej temperatury (wartość 255): nic nowego nie włącza.
+10. Restart aplikacji w trakcie jazdy nie zaczyna odliczania od nowa (stan zapisany w pliku).
+
+## Ekran
+
+```
+SEAT CLIMATE     Driver | Passenger | Rear left* | Rear right* | Settings     outside 3.5 C
+
+  HEATING                          VENTILATION
+  now: 2     off in 7 min          now: off
+  [Off] [1] [2] [3]                [Off] [1] [2] [3]
+
+  Auto      on                     Auto      off
+  Below     0 C                    Above     18 C
+  Level     2                      Level     2
+  Time      10 min                 Time      10 min
+```
+
+`*` tylko po włączeniu *Rear seats* w Settings.
+
+Pierwsza wersja jest po angielsku: zestaw nie ma polskiego tłumaczenia.
+
+## Sygnały (katalog z auta, 2026-12-23)
+
+| Do czego | Sygnał | Stan |
+|---|---|---|
+| Poziom grzania | `Climate.statusSeatHeatingDR` / `PS` | potwierdzony w aucie, z AUTO i bez |
+| Poziom grzania, tył | `Climate.statusSeatHeatingDRR` (lewy) / `PSR` (prawy) | potwierdzony w aucie: 3 -> 0 |
+| Poziom wentylacji, tył | `Climate.statusSeatClimateDRR` / `PSR` | w katalogu, niesprawdzony |
+| Poziom wentylacji | `Climate.statusSeatClimateDR` / `PS` | w katalogu, niesprawdzony |
+| Temperatura | `EnvironmentalInformation.ExteriorTemperature` (x 0,5 - 40) | odczytana: 3,5 C |
+| Stan auta | `VehicleCondition` | odczytany: `FAHREN` |
+| Zajętość fotela | `CDS2.statusSeatOccupancy` (`DR`, `PS`, `RLH`, `RRH`) | w katalogu, niesprawdzony |
+| Zapis poziomu | `Climate.operationStratificationSeatHeating` | w katalogu dla czterech foteli, niesprawdzony |
+
+Lewy tylny = `DRR` (za kierowcą) dotyczy aut z kierownicą po lewej.
+
+Każdy zapis zmienia tylko poziom jednego fotela, a pozostałe pola mają wartość "bez akcji". Dla czterech pól rozkładu
+ciepła katalog nie podaje takiej wartości; ustalimy ją przed pierwszym zapisem. Po zapisie aplikacja sprawdza stan
+fotela. Najwyżej 3 próby, potem komunikat na ekranie i koniec prób.
+
+## Podejścia
+
+- **A. Rozbudowa Seats i Comfort od IterioDev:** najwięcej gotowego, ale wymaga zgody autora. Odrzucone.
+- **B1. Własna usługa z rootem:** pełna kontrola, ale najwięcej pracy i ryzyka w aucie. Odrzucone.
+- **B2. Aplikacja na zestawie `idrive7-apps` (MIT):** ma pracę w tle, ekran, odczyt i zapis sygnałów. **Wybrane.**
+
+## Etapy
+
+1. **PC:** Node.js, SDK z pliku `x_call`, zbudowanie pustej aplikacji.
+2. **Wersja testowa:** odczyt i ręczne ustawianie poziomów, bez automatyki.
+3. **Test w aucie, na postoju:** zapis grzania i wentylacji dla obu foteli, z AUTO i bez; zajętość fotela pasażera.
+   Fotele tylne: ten sam test grzania (auto je ma); wentylacja tylko, jeśli auto ją ma.
+   **Jeśli auto nie przyjmie zapisu, zatrzymujemy się i wracamy do projektu.**
+4. **Automatyka:** logika w osobnym module, testy na PC z symulowanym czasem i temperaturą, ekran w emulatorze.
+5. **Test w aucie:** próg, czas, ręczna zmiana, pasażer, tył.
+
+## Ryzyka
+
+- Auto może odrzucić zapis z aplikacji albo wymagać innego pola przy włączonym AUTO (kandydat: `operationAURAPerso`,
+  tylko pola poziomu; obejmuje wyłącznie fotele przednie).
+- Instalacja nie może naruszyć MGU Store ani jego aplikacji. Sposób instalacji sprawdzamy przed etapem 3.
+- Zbudowany pakiet zawiera SDK BMW: tylko do własnego auta, bez publikowania.
