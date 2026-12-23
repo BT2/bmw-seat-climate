@@ -1,5 +1,6 @@
 // Podglad Seat Climate na PC: udawane auto dla emulatora (kit/tools/emu.js). Fotele przyjmuja kazdy poziom, z tylu brak wentylacji.
 // Temperatury, zaplon i to, kto siedzi, zapisuje panel.js w preview/udawane-auto.json; tu sa czytane co sekunde.
+//   obeys: false - fotele i kierownica nie wykonuja polecen aplikacji (auto nie potwierdza)
 //   fotel: "belted", "unbelted" (auto zna tylko pas), "person", "child", "empty" (czujnik), "silent" (nic)
 // Uruchamia to podglad.cmd; do auta nie trafia.
 const M=require('module'),o=M.prototype._compile,CAR=require('path').join(__dirname,'..','..','..','preview','udawane-auto.json');
@@ -10,7 +11,7 @@ M.prototype._compile=function(src,f){
   if(at<0)throw new Error('hu-stub changed');
   src=src.slice(0,at)+`
     const C='de.bmw.infotainment.climate.Climate',lv={},F={heat:['statusSeatHeating','statusSeatHeater','oPFunctionStageSeatHeaterAIC'],cool:['statusSeatClimate','statusSeatClimate','oPFunctionStageSeatClimateAIC']},Q={DR:'Driver',PS:'Passenger',DRR:'DriverRear',PSR:'PassengerRear'};
-    const car={ignition:true,outside:5,cabin:12,driver:'belted',passenger:'unbelted',rearLeft:'unbelted',rearRight:'unbelted'},SITS={empty:0,child:1,person:3},BELT={unbelted:0,belted:1};
+    const car={ignition:true,obeys:true,outside:5,cabin:12,driver:'belted',passenger:'unbelted',rearLeft:'unbelted',rearRight:'unbelted'},SITS={empty:0,child:1,person:3},BELT={unbelted:0,belted:1};
     const num=(v,a,b)=>Math.max(a,Math.min(b,Number(v)||0)),sits=(s)=>SITS[car[s]]===undefined?7:SITS[car[s]],belt=(s)=>BELT[car[s]]===undefined?3:BELT[car[s]];
     let wheel=false;
     const all=()=>{try{Object.assign(car,JSON.parse(require('fs').readFileSync(${JSON.stringify(CAR)},'utf8').replace(/^\\uFEFF/,'')));}catch(e){/* zapis w toku albo literowka: zostaje poprzednie */}
@@ -23,9 +24,9 @@ M.prototype._compile=function(src,f){
       hu.feed('de.bmw.infotainment.vehicle.CDS2','statusBeltContacts2',{statusBeltBuckleSwitchDR:belt('driver'),statusBeltBuckleSwitchPS:belt('passenger'),statusBeltBuckleSwitchRLH:belt('rearLeft'),statusBeltBuckleSwitchRRH:belt('rearRight')});
       hu.feed('de.bmw.infrastructure.VehicleCondition','VehicleCondition',{statusConditionVehicle:car.ignition?10:5});};
     setInterval(all,1000);
-    const take=async(p,f,v)=>{for(const k in F)for(const q in Q){const m=/^STUFE_(\\d)$/.exec(v[F[k][2]+Q[q]]);if(m)lv[k+q]=Number(m[1]);}setTimeout(all,300);};
-    const ask=async(p,m,v)=>{if(m==='requestHeating')wheel=v.heating===true;setTimeout(all,300);};
-`+src.slice(at).replace('proxy: null, error: null','proxy: {}, error: null').replace('call: no, set: no','call: ask, set: take');
+    const take=async(f,v)=>{if(car.obeys===false)return;for(const k in F)for(const q in Q){const m=/^STUFE_(\\d)$/.exec(v[F[k][2]+Q[q]]);if(m)lv[k+q]=Number(m[1]);}setTimeout(all,300);};
+    const ask=async(m,v)=>{if(car.obeys===false)return;if(m==='requestHeating')wheel=v.heating===true;setTimeout(all,300);};
+`+src.slice(at).replace('proxy: null, error: null','proxy: {setValue: take, callMethod: ask}, error: null').replace('call: no, set: no','call: (p,m,v)=>p.callMethod(m,v), set: (p,f,v)=>p.setValue(f,v)');
  }
  return o.call(this,src,f);
 };

@@ -16,13 +16,14 @@ const flush = () => new Promise((r) => setImmediate(() => setImmediate(r)));
 function make(opts) {
     opts = opts || {};
     let t = 0, timers = [], id = 0;
-    const h = {}, sent = [], logs = [];
+    const h = {}, subs = {}, sent = [], logs = [];
     const signals = {
-        watch: async (iface, inst, handlers) => { h[iface] = Object.assign(h[iface] || {}, handlers); return { proxy: { iface }, shutdown() {} }; },
-        call: async (p, method, v) => { sent.push({ iface: p.iface, method, v }); },
-        set: async (p, field, v) => { sent.push({ iface: p.iface, field, v }); if (opts.reject) throw new Error('no answer'); },
+        watch: async (iface, inst, handlers) => { h[iface] = Object.assign(h[iface] || {}, handlers); return (subs[iface] = { proxy: { callMethod: async (method, v) => { sent.push({ iface, method, v }); }, setValue: async (field, v) => { sent.push({ iface, field, v }); if (opts.reject) throw new Error('no answer'); } }, shutdown() {} }); },
+        // (as the kit's: the proxy is called when the turn comes)
+        call: async (p, method, v, ms) => { await x.turn; return p.callMethod(method, v, ms); },
+        set: async (p, field, v, ms) => { await x.turn; return p.setValue(field, v, ms); },
     };
-    const x = { h, sent, logs, allowed: true };
+    const x = { h, subs, sent, logs, allowed: true, turn: null };
     x.seats = new Seats({ signals, allowed: () => x.allowed, now: () => t,
         log: { info: (m) => logs.push(m), warn: (m) => logs.push('W ' + m) },
         setTimer: (fn, ms) => { timers.push({ id: ++id, fn, at: t + ms }); return id; },
@@ -91,7 +92,8 @@ function make(opts) {
     x.feed(MODEL, 'seatOccupancyStatusForEachSeat', [[3, 3], [1, 1], ['PASSENGERREARSEATROW2', 'SEATEMPTY'], [4, 5]].map((q) => ({ seatLocation: { absoluteSeatLocation: 10, relativeSeatLocation: q[0] }, seatOccupancy: q[1], confidenceSeatOccupancy: 90 })));
     eq([who(), by()], [['person', 'child', 'person', 'empty'], ['rearLeft']], 'the occupant model');
     const contact = (n, ps) => x.feed(CONTACT, 'StatusBeltContactSeatOccupying', { aliveCounterStatusBeltContactSeatOccupying: n, statusSeatOccupyingDR: 'SITZ_BELEGT', statusSeatOccupyingPS: ps, statusSeatOccupyingRLH: 0, statusSeatOccupyingRRH: 7, statusBeltBuckleSwitchDR: 1 });
-    contact(1, 3); eq([who(), by()], [['person', 'person', 'empty', 'empty'], []], 'the airbag unit first');
+    contact(1, 3); eq([who(), by()], [['person', 'child', 'empty', 'empty'], []], 'the airbag unit before the others, a child seat before all');
+    x.feed(MODEL, 'seatOccupancyStatusForEachSeat', [{ seatLocation: { relativeSeatLocation: 3 }, seatOccupancy: 5 }]); contact(1, 3); eq(who()[1], 'person', 'the airbag unit');
     const lines = x.logs.length; for (let i = 2; i < 15; i++) contact(i, 3); eq(x.logs.length, lines, 'its counter does not fill the log');
     contact(1, 0); eq(who()[1], 'empty', 'got out'); await x.at(20001); ok(x.logs.some((l) => /^services: /.test(l)), 'the services in the log');
 
@@ -101,7 +103,7 @@ function make(opts) {
     eq([x.sent.length, x.sent[0].field, x.sent[0].v], [1, 'operationStratificationSeatHeating', request('driver', 'heat', 2)], 'one request');
     eq(x.seats.job('driver', 'heat').status, 'sending', 'sending');
     x.heat(2);
-    eq(await p, { ok: true, why: '' }, 'confirmed'); await x.at(60000);
+    eq(await p, { ok: true, why: '', sent: true }, 'confirmed'); await x.at(60000);
     eq([x.sent.length, x.seats.job('driver', 'heat').status], [1, 'ok'], 'nothing more sent');
 
     // never confirmed: 3 tries, then it says so and stays quiet
@@ -155,9 +157,31 @@ function make(opts) {
 
     // the app's signals: one setter, none of BMW's own seat automation
     const sig = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')).signals, w = [];
-    Object.keys(sig).forEach((i) => Object.keys(sig[i]).forEach((f) => { if (f[0] !== '_' && /w/.test(sig[i][f])) w.push(f); ok(!/AutoClimate|AutomaticSwitch/i.test(f), f); }));
+    Object.keys(sig).forEach((i) => Object.keys(sig[i]).forEach((f) => { if (f[0] !== '_' && /w/.test(sig[i][f])) w.push(f); ok(!/AutoClimate|AutomaticSwitch|AURA/i.test(f), f); }));
     eq(w, ['operationStratificationSeatHeating'], 'the only field written');
     eq(Object.keys(sig).filter((i) => sig[i]._methods).map((i) => [i, sig[i]._methods]), [[WHEEL, ['requestHeating']]], 'the only method called');
+
+    // and nothing of BMW's AUTO inside the structs that are read
+    if (fs.existsSync(cat)) {
+        const db = JSON.parse(fs.readFileSync(cat, 'utf8'));
+        Object.keys(sig).forEach((i) => Object.keys(sig[i]).filter((f) => /[rs]/.test(sig[i][f]) && f[0] !== '_').forEach((f) => ((db.datatypes[db.interfaces[i].fields[f].dataRef] || {}).members || []).forEach((m) => ok(!/AUTO/.test(m.name), f + '.' + m.name))));
+    }
+
+    // the screen itself (main.js), with the kit's buttons: which seat a confirmation is for, no buttons without the kit's touch
+    {
+        const RT = path.join(__dirname, '..', 'runtime'), rt = (f) => require(path.join(RT, f)), { Recorder } = rt('record'), { Auto } = require(path.join(APP, 'auto.js'));
+        x = make(); await x.seats.start(); x.state(10);
+        const values = { rearSeats: true }, settings = { get: (k) => values[k], set: (k, v) => { values[k] = v; } }, auto = new Auto({ settings, seats: x.seats, log: { info() {}, warn() {} } });
+        let spec, tab, cv, own = true;
+        new Function('require', fs.readFileSync(path.join(APP, 'main.js'), 'utf8'))((k) => (k === './kit/mgu' ? { run: (v) => { spec = v; } } : k === './kit/gauges' ? rt('gauges') : require(path.join(APP, k))));
+        await spec.start({ settings, background: { auto, seats: x.seats, allowed: () => true, begin() {} }, onTab: (f) => { tab = f; }, loop() {}, theme: () => rt('themes').theme('m_tricolour'),
+            canvas: (w, h) => Object.assign(new Recorder(w, h), { own }), ui: { onClick() {}, image: (id, c) => { cv = c; } } });
+        const tap = (re) => cv.targets.find((q) => re.test(q.key)).run(), ons = () => Object.keys(values).filter((k) => /Auto$/.test(k) && values[k]);
+        tab(1); tap(/heatauto$/); eq(ons(), [], 'nothing known of who sits there: asked first'); tab(2); tap(/heatauto$/); tab(3); tap(/heatauto$/); eq(ons(), [], 'one press on each seat: none of them on');
+        tap(/heatauto$/); eq(ons(), ['rearRightHeatAuto'], 'twice on the same one'); tab(0); tap(/heatauto$/); eq(ons().length, 2, 'the driver: at once');
+        x.feed(CDS2, 'statusSeatOccupancy', { statusSeatOccupyingPS: 3 }); tab(1); tap(/coolauto$/); eq(ons().length, 3, 'a sensor says a person: at once');
+        own = false; tab(0); eq(cv.targets.length, 0, 'no buttons without the kit\'s touch');
+    }
 
     // the pages: rear seats only when switched on, and back to the driver when their page goes
     const { pages, pageFor } = require(path.join(APP, 'pages.js'));

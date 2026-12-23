@@ -4,14 +4,14 @@
 // Uruchamia to podglad.cmd; tylko na tym komputerze (127.0.0.1).
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..', '..'), FILE = path.join(ROOT, 'preview', 'udawane-auto.json'), PORT = 8078, EMU = 8077;
-const START = { ignition: true, outside: 5, cabin: 12, driver: 'belted', passenger: 'unbelted', rearLeft: 'unbelted', rearRight: 'unbelted' };
+const START = { ignition: true, obeys: true, outside: 5, cabin: 12, driver: 'belted', passenger: 'unbelted', rearLeft: 'unbelted', rearRight: 'unbelted' };
 const SITS = ['unbelted', 'belted', 'empty', 'person', 'child', 'silent'], SEATS = ['driver', 'passenger', 'rearLeft', 'rearRight'];
 
 let car = Object.assign({}, START);
 const save = () => { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE + '.tmp', JSON.stringify(car, null, 1)); fs.renameSync(FILE + '.tmp', FILE); };
 /** Only known fields, with values the car could have. */
 function change(o) {
-    if (typeof o.ignition === 'boolean') car.ignition = o.ignition;
+    ['ignition', 'obeys'].forEach((k) => { if (typeof o[k] === 'boolean') car[k] = o[k]; });
     [['outside', -40, 50], ['cabin', 6, 31]].forEach((q) => { if (typeof o[q[0]] === 'number' && isFinite(o[q[0]])) car[q[0]] = Math.max(q[1], Math.min(q[2], o[q[0]])); });
     SEATS.forEach((s) => { if (SITS.indexOf(o[s]) >= 0) car[s] = o[s]; });
     save();
@@ -34,6 +34,7 @@ b{min-width:70px;text-align:center;font-size:17px;color:#fff} .on{background:#1f
 <fieldset><span>Na zewnątrz</span><span class="row"><button data-k="outside" data-d="-1">−</button><b id="outside"></b><button data-k="outside" data-d="1">+</button></span></fieldset>
 <fieldset><span>W kabinie</span><span class="row"><button data-k="cabin" data-d="-1">−</button><b id="cabin"></b><button data-k="cabin" data-d="1">+</button></span></fieldset>
 ${[['driver', 'Kierowca'], ['passenger', 'Pasażer'], ['rearLeft', 'Tył lewy'], ['rearRight', 'Tył prawy']].map((q) => `<fieldset><span>${q[1]}</span><span class="row"><button data-s="${q[0]}" data-v="belted">Pas zapięty</button><button data-s="${q[0]}" data-v="unbelted">Pas odpięty</button><select id="${q[0]}" aria-label="${q[1]}: czujnik"></select></span></fieldset>`).join('\n')}
+<fieldset><span>Fotele i kierownica</span><button id="obeys"></button></fieldset>
 <fieldset><span>&nbsp;</span><button id="reset">Auto od nowa</button></fieldset>
 </div>
 <script>
@@ -43,10 +44,10 @@ SEATS.forEach(s=>{for(const k in NAMES)$(s).add(new Option(NAMES[k],k));$(s).onc
 document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>send({[b.dataset.s]:b.dataset.v}));
 function show(){$('outside').textContent=car.outside+' °C';$('cabin').textContent=car.cabin+' °C';SEATS.forEach(s=>{$(s).value=NAMES[car[s]]?car[s]:''});
  document.querySelectorAll('[data-s]').forEach(b=>{b.className=car[b.dataset.s]===b.dataset.v?'on':''});
- $('ignition').textContent=car.ignition?'Włączony':'Wyłączony';$('ignition').className=car.ignition?'on':''}
+ $('ignition').textContent=car.ignition?'Włączony':'Wyłączony';$('ignition').className=car.ignition?'on':'';$('obeys').textContent=car.obeys?'Słuchają aplikacji':'Nie reagują';$('obeys').className=car.obeys?'on':''}
 async function send(o){car=await(await fetch('/car',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)})).json();show()}
 document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>send({[b.dataset.k]:car[b.dataset.k]+Number(b.dataset.d)}));
-$('ignition').onclick=()=>send({ignition:!car.ignition});$('reset').onclick=()=>send(${JSON.stringify(START)});
+$('ignition').onclick=()=>send({ignition:!car.ignition});$('obeys').onclick=()=>send({obeys:!car.obeys});$('reset').onclick=()=>send(${JSON.stringify(START)});
 send({});$('app').src='http://localhost:${EMU}/';
 </script></html>`;
 

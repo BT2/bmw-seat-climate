@@ -6,7 +6,8 @@
  *   e.begin();               // the app is on the screen: from here on it runs until the car stops the app
  *
  * The head unit starts the app by itself either way (app.json "autostart" is fixed when the app is installed); with the
- * setting off this start reads nothing from the car and sends nothing to it.
+ * setting off this start reads nothing of the seats and sends nothing (the kit may still read the car's clock).
+ * Stop all: nothing is sent any more, also what already waits in the kit's queue; reading goes on.
  */
 const path = require('path');
 const { Seats } = require('./seats');

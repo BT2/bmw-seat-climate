@@ -188,3 +188,30 @@ Użytkownik: instalacja przez Store działa. Dwa błędy:
   jazdy i dotąd zdejmowało to tylko wyłączenie i włączenie Auto. Teraz zdejmuje to też przesunięcie progu tak, że obejmuje
   więcej temperatur (grzanie wyżej, wentylacja niżej). Dłuższy czas po `done` daje pozostałą resztę. Odwrotne zmiany pauzy
   nie ruszają, żeby nie włączyć czegoś, co ktoś właśnie wyłączył.
+
+## Uzupełnienie: po zewnętrznym audycie (0.4.2, 2026-12-23)
+
+Audyt wersji 0.4.1 opisał 19 ustaleń. Skrypty audytora odtworzyły się na 0.4.1. Zmiany:
+- **Fotelik** z dowolnego czujnika ma pierwszeństwo: nic nie startuje, a to, co włączyła automatyka, gaśnie od razu. Odwołać go
+  może tylko czujnik (nie pas), po 30 s. Rzecz na fotelu to nie osoba.
+- **Nieważny pas lub czujnik** nie jest pamiętany. Gdy nic już nie wiadomo (kto siedzi, a bez limitu czasu także temperatura),
+  po 2 min wyłączenie. Usługa, która zniknęła, się nie liczy. Z dwóch źródeł pasa wystarczy jedno "odpięty", żeby nie startować.
+- **Polecenia**: warunki są sprawdzane jeszcze raz, gdy przychodzi kolej w kolejce. Po Stop all, wyłączeniu Auto, zmianie stanu auta
+  albo wykryciu fotelika nic nie wychodzi. Potwierdzeniem jest tylko odczyt po wysłaniu.
+- **Brak potwierdzenia**: spóźnione włączenie jest odliczane jak każde. Niepotwierdzone wyłączenie (także ręczne Off w aplikacji) zostaje
+  na ekranie, aż fotel zgaśnie, i jest ponawiane 5 razy co minutę.
+- **Ręka** po krótkim postoju: wyłączenie zaraz po ruszeniu nie jest już cofane. Dotknięcie poziomu, który ustawiła automatyka, nie
+  zdejmuje czasu.
+- **Czas** biegnie też podczas zawieszenia, restartu aplikacji, Stop all i przy włączonym zapłonie bez gotowości do jazdy.
+- **Grzanie i wentylacja** fotela: wybór jednej na ekranie najpierw wyłącza drugą. Druga włączona przyciskiem w aucie wyłącza automatykę
+  pierwszej.
+- Potwierdzenie Auto jest osobne dla każdego fotela i potrzebne też, gdy nic nie wiadomo o fotelu (`--`).
+- TIME: "No limit" jest teraz za 60 min, więc minus nie włącza go przypadkiem. Znaczenie bez zmian.
+- **Settings > Automation**: wyłącznik całej automatyki, widoczny też w ustawieniach iDrive. Bez dotyku zestawu (układ Standard) strona mówi,
+  gdzie włączyć przyciski.
+- Aplikacja nie czyta już `statusAURAPerso` (były tam pola AUTO z BMW; trafiały tylko do logu).
+- Testy Seat Climate działają w CI, także na Node 8.16.2 jak w aucie.
+
+Bez zmian, bo tak uzgodniono z użytkownikiem: czas "bez limitu", start na sam pas (z ostrzeżeniem i potwierdzeniem), wznowienie
+przez przesunięcie progu, przejęcie poziomu przywróconego przez auto, sterowanie kierownicą.
+Do sprawdzenia w aucie: czy 31 w rozkładzie ciepła niczego nie zmienia i czy kierownica przyjmuje zera w `requestor`.

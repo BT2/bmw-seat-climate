@@ -2,7 +2,7 @@
   "id": "bt2_seat_climate",
   "title": "Seat Climate",
   "description": "Seat heating, seat ventilation and steering wheel heating by the outside temperature",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "vendor": "custom",
   "loggingId": "OAB7",
   "autostart": true,
@@ -19,8 +19,6 @@
       "statusSeatClimateDRR": "rs",
       "statusSeatClimatePSR": "rs",
       "statusSeatHeatingLamination": "rs",
-      "statusACFunctionsAvailibility": "rs",
-      "statusAURAPerso": "s",
       "operationStratificationSeatHeating": "w"
     },
     "de.bmw.infotainment.climate.Climate2": {
@@ -60,6 +58,7 @@
   ],
   "settings": [
     {"key": "autostart", "label": "Autostart", "type": "bool", "default": true},
+    {"key": "automation", "label": "Automation", "type": "bool", "default": true},
     {"key": "rearSeats", "label": "Rear seats", "type": "bool", "default": false},
     {"key": "rearCool", "label": "Rear ventilation", "type": "bool", "default": false, "when": {"rearSeats": true}},
     {"key": "theme", "label": "Colour theme", "type": "choice", "default": "m_tricolour",
