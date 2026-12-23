@@ -1,0 +1,18 @@
+<!-- accent: #ff5a1f -->
+<defs>
+  <linearGradient id="sc-shell" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.45" stop-color="#c3cad2"/><stop offset="1" stop-color="#78828d"/></linearGradient>
+  <linearGradient id="sc-pad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#525b67"/><stop offset="1" stop-color="#1c2027"/></linearGradient>
+  <linearGradient id="sc-hot" gradientUnits="userSpaceOnUse" x1="0" y1="76" x2="0" y2="16"><stop offset="0" stop-color="#ff3a12"/><stop offset="1" stop-color="#ffb04a"/></linearGradient>
+  <linearGradient id="sc-cold" gradientUnits="userSpaceOnUse" x1="0" y1="76" x2="0" y2="16"><stop offset="0" stop-color="#1f7dff"/><stop offset="1" stop-color="#9fdcff"/></linearGradient>
+  <filter id="sc-blur" x="-150%" y="-30%" width="400%" height="160%"><feGaussianBlur stdDeviation="3.4"/></filter>
+</defs>
+<path d="M58 122 H104 M66 112 V122 M96 112 V122" fill="none" stroke="#8f98a1" stroke-width="5" stroke-linecap="round"/>
+<path d="M31 30 L35 42" stroke="#8f98a1" stroke-width="6" stroke-linecap="round"/>
+<rect x="15" y="9" width="24" height="25" rx="9" transform="rotate(-14 27 21)" fill="url(#sc-shell)"/>
+<rect x="20" y="13" width="14" height="16" rx="6" transform="rotate(-14 27 21)" fill="url(#sc-pad)"/>
+<path d="M22 47 C20 39 27 36 34 37 C43 38 48 43 50 51 L59 84 H112 C122 84 127 91 126 99 C125 108 119 113 110 113 H55 C45 113 38 108 36 99 Z" fill="url(#sc-shell)"/>
+<path d="M29 49 C28 44 32 43 36 44 C41 45 43 48 44 53 L54 91 H110 C116 91 119 95 119 99 C118 104 115 106 109 106 H56 C49 106 44 103 42 97 Z" fill="url(#sc-pad)"/>
+<path d="M36 61 L48 57 M41 79 L53 75 M76 91 V106 M97 91 V106" stroke="#aab4bf" stroke-width="1.8" stroke-linecap="round" opacity="0.75"/>
+<path d="M72 74 C64 64 80 56 72 46 C64 36 80 28 72 18" fill="none" stroke="#ff6a1a" stroke-width="8" stroke-linecap="round" filter="url(#sc-blur)" opacity="0.8"/><path d="M72 74 C64 64 80 56 72 46 C64 36 80 28 72 18" fill="none" stroke="url(#sc-hot)" stroke-width="5.6" stroke-linecap="round"/>
+<path d="M92 74 C84 64 100 56 92 46 C84 36 100 28 92 18" fill="none" stroke="#ff6a1a" stroke-width="8" stroke-linecap="round" filter="url(#sc-blur)" opacity="0.8"/><path d="M92 74 C84 64 100 56 92 46 C84 36 100 28 92 18" fill="none" stroke="url(#sc-hot)" stroke-width="5.6" stroke-linecap="round"/>
+<path d="M112 74 C104 64 120 56 112 46 C104 36 120 28 112 18" fill="none" stroke="#2a8cff" stroke-width="8" stroke-linecap="round" filter="url(#sc-blur)" opacity="0.8"/><path d="M112 74 C104 64 120 56 112 46 C104 36 120 28 112 18" fill="none" stroke="url(#sc-cold)" stroke-width="5.6" stroke-linecap="round"/>
