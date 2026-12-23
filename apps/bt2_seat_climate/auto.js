@@ -6,6 +6,8 @@
  *   a.conf(seat, kind)                  { on, limit (°C), level 1..3, minutes (0: no limit), late 'off' | 'cold' | 'on' }
  *   a.change(seat, kind, field, value)  a choice of the user's, saved with the app's settings
  *   a.step(seat, kind, field, dir)      the same, one step up (1) or down (-1)
+ * The driver's seat has a third kind, 'wheel': the steering wheel's heating, below its own limit, on or off (level 1).
+ *
  *   a.byHand(seat, kind)                the user set this level on the app's screen
  *   a.text(seat, kind)                  what it is doing, for the screen
  *
@@ -22,7 +24,7 @@
  * own seat automation is not used. The state is kept in a file, so an app restarted in a drive goes on where it was.
  */
 const fs = require('fs');
-const { SEATS, KINDS } = require('./seats');
+const { SEATS, PARTS } = require('./seats');
 
 const DRIVE = 10;                       // the car's state: ready to drive
 const HOLD = 30000;                     // before it goes off: the seat empty, or the temperature back, for this long
@@ -35,20 +37,23 @@ const COLD_CABIN = 15;                  // °C in the cabin: below it 'cold' hea
 const TAKE_OVER = 1200000, TAKE_IN = 60000; // the car switches the seats back on itself after a stop: ours again
 const DROPPED = 15000;                  // a level gone this soon after a stop: the car dropped it, nobody's hand
 const SAVE = 60000, MAX_TICK = 5000;
-const DEFAULTS = { heat: { on: false, limit: 0, level: 2, minutes: 10, late: 'off' }, cool: { on: false, limit: 18, level: 2, minutes: 10, late: 'on' } };
+const DEFAULTS = { heat: { on: false, limit: 0, level: 2, minutes: 10, late: 'off' }, cool: { on: false, limit: 18, level: 2, minutes: 10, late: 'on' },
+    wheel: { on: false, limit: 0, level: 1, minutes: 10, late: 'on' } };
 const LIMITS = { min: -20, max: 35 };
 const MINUTES = [0, 1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 50, 60];
 const FIELDS = { on: 'Auto', limit: 'Limit', level: 'Level', minutes: 'Minutes', late: 'Late' };
-const LATE = { heat: ['off', 'cold', 'on'], cool: ['off', 'on'] };
+const LATE = { heat: ['off', 'cold', 'on'], cool: ['off', 'on'], wheel: ['on'] };
 const OTHER = { heat: 'cool', cool: 'heat' };
+const SUFFIX = { heat: 'Heat', cool: 'Cool', wheel: 'Wheel' };
 const NAME = { heat: 'heating', cool: 'ventilation' };
 const EMPTY = { empty: 'nobody on the seat', child: 'child seat', none: 'no seat sensor' };
 
-const setting = (seat, kind, field) => seat + (kind === 'heat' ? 'Heat' : 'Cool') + FIELDS[field];
+const setting = (seat, kind, field) => seat + SUFFIX[kind] + FIELDS[field];
+const isPast = (kind, t, limit) => (kind === 'cool' ? t > limit : t < limit);      // cold enough to heat, warm enough to ventilate
 const valid = {
     on: (v) => typeof v === 'boolean',
     limit: (v) => Number.isInteger(v) && v >= LIMITS.min && v <= LIMITS.max,
-    level: (v) => v === 1 || v === 2 || v === 3,
+    level: (v, kind) => v === 1 || (kind !== 'wheel' && (v === 2 || v === 3)),
     minutes: (v) => MINUTES.indexOf(v) >= 0,
     late: (v, kind) => LATE[kind].indexOf(v) >= 0,
 };
@@ -62,8 +67,7 @@ class Auto {
         this.seats = o.seats; this.settings = o.settings; this.file = o.file; this.log = o.log;
         this.allowed = o.allowed || (() => true);          // false: Stop all is on
         this.clock = o.clock || steady; this.wall = o.wall || Date.now;
-        this.keys = []; this.st = {};
-        Object.keys(SEATS).forEach((seat) => Object.keys(KINDS).forEach((kind) => this.keys.push({ seat, kind, key: seat + '.' + kind })));
+        this.keys = PARTS; this.st = {};
         this.reset();
         this.driving = false; this.parked = false; this.leftAt = 0; this.driveMs = 0; this.sinceMs = 0; this.unsaved = 0; this.last = null; this.ended = null;
         this.handAt = {};
@@ -84,7 +88,7 @@ class Auto {
 
     change(seat, kind, field, value) {
         if (!valid[field](value, kind)) return;
-        if (field === 'limit') {
+        if (field === 'limit' && OTHER[kind]) {
             const o = this.conf(seat, OTHER[kind]).limit;
             value = kind === 'heat' ? Math.min(value, o - APART) : Math.max(value, o + APART);
             if (!valid.limit(value)) return;
@@ -207,8 +211,8 @@ class Auto {
             if (s.prev === n && this.sinceMs <= TAKE_IN) { s.level = n; this.to(k.key, 'on', 'the car went on with it'); } else this.to(k.key, 'manual', 'already on');
             return;
         }
-        const t = this.seats.tempC(), wanted = t !== undefined && (k.kind === 'heat' ? t < c.limit : t > c.limit);
-        const free = n === 0 && !this.seats.level(k.seat, OTHER[k.kind]) && !this.busy(k.seat, OTHER[k.kind]);
+        const t = this.seats.tempC(), wanted = t !== undefined && isPast(k.kind, t, c.limit);
+        const free = n === 0 && !this.otherOn(k.seat, k.kind);
         if (!wanted || !free || !this.seated(k.seat) || this.lateNo(k.seat, k.kind)) return;
         if (c.minutes && s.ran >= c.minutes * 60000) this.to(k.key, 'done', 'no time left'); else this.start(k, c.level, t + ' °C');
     }
@@ -230,12 +234,14 @@ class Auto {
             if (s.ran >= c.minutes * 60000) { this.stop(k, 'done', c.minutes + ' min over'); return; }
         } else {
             const t = this.seats.tempC();
-            s.past = t !== undefined && (k.kind === 'heat' ? t >= c.limit + BACK : t <= c.limit - BACK) ? s.past + dt : 0;
+            s.past = t !== undefined && (k.kind === 'cool' ? t <= c.limit - BACK : t >= c.limit + BACK) ? s.past + dt : 0;
             if (s.past >= HOLD) { this.stop(k, 'idle', t + ' °C'); return; }
         }
         if (c.level !== s.level) this.start(k, c.level, 'another level chosen');
     }
 
+    /** The seat's other function is on or about to be: never both. The steering wheel has no other. */
+    otherOn(seat, kind) { const o = OTHER[kind]; return !!o && (this.seats.level(seat, o) > 0 || this.busy(seat, o)); }
     busy(seat, kind) { const p = this.st[seat + '.' + kind].phase; return p === 'starting' || p === 'on' || p === 'stopping'; }
     seated(seat) { return seat === 'driver' || this.seats.occupancy(seat) === 'person'; }
 
@@ -307,7 +313,7 @@ class Auto {
             case 'manual': return 'set by hand, paused for this drive';
             case 'failed': return 'the car did not take it, paused for this drive';
             case 'on': {
-                if (!c.minutes) return 'on, off at ' + (kind === 'heat' ? c.limit + BACK : c.limit - BACK) + ' °C';
+                if (!c.minutes) return 'on, off at ' + (kind === 'cool' ? c.limit - BACK : c.limit + BACK) + ' °C';
                 return 'off in ' + Math.max(1, Math.ceil((c.minutes * 60000 - s.ran) / 60000)) + ' min';
             }
             default:
@@ -315,10 +321,10 @@ class Auto {
         if (n === undefined) return 'the car reports no level here';
         if (t === undefined) return 'no outside temperature';
         if (!this.seated(seat)) return EMPTY[o] || 'the seat sensor is silent';
-        if (this.seats.level(seat, OTHER[kind]) || this.busy(seat, OTHER[kind])) return NAME[OTHER[kind]] + ' is on';
+        if (this.otherOn(seat, kind)) return NAME[OTHER[kind]] + ' is on';
         if (this.lateNo(seat, kind)) return this.lateNo(seat, kind);
-        if (kind === 'heat' ? t < c.limit : t > c.limit) return 'switching on';
-        return 'waits for ' + (kind === 'heat' ? 'below ' : 'above ') + c.limit + ' °C';
+        if (isPast(kind, t, c.limit)) return 'switching on';
+        return 'waits for ' + (kind === 'cool' ? 'above ' : 'below ') + c.limit + ' °C';
     }
 }
 

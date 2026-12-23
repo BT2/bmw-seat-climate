@@ -150,3 +150,29 @@ Dodane po sprawdzeniu, że temperatura w kabinie jest dostępna:
 - trzeci wybór LATE ENTRY dla grzania, "Cabin < 15 °C": grzeje spóźnioną osobę tylko, gdy w kabinie jest poniżej 15 °C.
 
 Identyfikator aplikacji od 2026-12-23: `bt2_seat_climate` (Store zaleca własny przedrostek; przed pierwszą instalacją).
+
+## Uzupełnienie: zapamiętywanie i "Reset all" (0.4.0, 2026-12-23)
+
+- Każda zmiana (Auto, próg, poziom, czas, LATE ENTRY, tylne fotele) zapisuje się od razu i zostaje po wyłączeniu auta.
+  Poziom ustawiony ręcznie (Off/1/2/3) nie jest ustawieniem: o nim po postoju decyduje auto.
+- **Settings > Reset all**, dwa naciśnięcia w ciągu 5 s: wszystkie ustawienia aplikacji wracają do domyślnych, także motyw
+  i tylne fotele. Auto jest wtedy wyłączone, więc gaśnie to, co automatyka włączyła. Poprzednie wartości są w Settings history.
+
+## Uzupełnienie: ogrzewanie kierownicy (0.4.0, 2026-12-23)
+
+Na prośbę użytkownika, na stronie kierowcy: włącz/wyłącz ręcznie oraz automatyka z własnym progiem (domyślnie poniżej 0 °C)
+i czasem (domyślnie 10 min, 0 = bez limitu). Po instalacji wyłączona.
+- Kierownica zna tylko włączone i wyłączone, nie ma poziomów. Działa niezależnie od grzania i wentylacji fotela.
+- Reguły jazdy, postoju do 15 minut i ręcznej zmiany są te same co dla foteli.
+- Odczyt: `SteeringWheelClimate.heatingState` (`functionalityCoded`, `availability`, `heating`). Nagranie z auta użytkownika
+  pokazuje dwa pierwsze jako true oraz zmianę `heating` z false na true.
+- Zapis: metoda `requestHeating(requestor[5], heating)`. Znaczenie pięciu bajtów `requestor` nie jest znane; wysyłane są zera,
+  bo z nimi działało to na G82 (notatka IterioDev, użyty tylko fakt). W aucie użytkownika zapis jest do sprawdzenia.
+- Auto bez tej funkcji (`functionalityCoded` = false): pasek kierownicy znika.
+
+## Uzupełnienie: ustawienie Autostart (0.4.0, 2026-12-23)
+
+- **Settings > Autostart**, domyślnie On: automatyka działa od startu iDrive, bez otwierania aplikacji.
+- Off: iDrive nadal uruchamia aplikację (to ustala się przy instalacji), ale ona nic nie czyta z auta i nic nie wysyła,
+  dopóki użytkownik jej nie otworzy. Od otwarcia automatyka działa, także po wyjściu z aplikacji, aż iDrive ją zamknie.
+- Przełączenie na Off nie przerywa trwającej jazdy, działa od następnego startu aplikacji.

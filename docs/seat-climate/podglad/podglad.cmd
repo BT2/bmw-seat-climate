@@ -1,5 +1,6 @@
 @echo off
 rem Podglad aplikacji Seat Climate w przegladarce: http://localhost:8077  (Ctrl+C konczy)
+rem Temperatury i pasazerow udawanego auta zmienia sie w pliku auto-na-niby.json, takze w trakcie
 setlocal
 set "PATH=%ProgramFiles%\nodejs;%PATH%"
 set "CAR=%~dp0auto-na-niby.js"

@@ -1,4 +1,4 @@
-# Seat Climate 0.3.0: pierwszy test w aucie
+# Seat Climate 0.4.0: pierwszy test w aucie
 
 Potrzebne: internet w aucie (albo pendrive), telefon do logowania w GitHubie, laptop z kluczem SSH do pobrania logu, około 15 minut.
 Auto stoi na zewnątrz, bieg P, silnik pracuje (ekran aplikacji ma pokazać `Ready to drive`).
@@ -27,7 +27,7 @@ PowerShell na laptopie, zamiast `E:` wpisz literę swojego pendrive'a (FAT32 lub
 
 ```powershell
 New-Item -ItemType Directory -Force E:\oap
-Copy-Item "C:\Repos\bmw-seat-climate\dist\bt2_seat_climate@0.3.0.tgz" E:\oap\
+Copy-Item "C:\Repos\bmw-seat-climate\dist\bt2_seat_climate@0.4.0.tgz" E:\oap\
 ```
 
 Włóż pendrive do auta. **Sources** powinno pokazać go samo, potem **Store → Seat Climate → Install**. Jeśli aplikacji nie
@@ -47,6 +47,7 @@ Zapisz, co się stało. Najważniejsze: czy **lampki na przyciskach foteli** zmi
 | 6 | Settings: Rear seats = On; Rear left i Rear right, Heating: 2, Off | grzeje właściwy fotel, lewy to lewy |
 | 7 | Settings: Rear ventilation = On; obejrzyj Rear left, potem ustaw z powrotem Off | `--` oznacza, że auto zgłasza brak wentylacji |
 | 8 | Porównaj CABIN na dole ekranu z odczuwalną temperaturą w kabinie | wartość 6-31 °C, rośnie przy grzaniu; `--` oznacza brak odczytu |
+| 9 | Driver, STEERING WHEEL: On, po chwili Off; potem przycisk na kierownicy | kierownica robi się ciepła, stan w aplikacji zgadza się z autem; `confirmed by the car` |
 
 `not set: the car did not confirm it` przy punkcie 1: auto nie przyjmuje zapisu. Pomiń część 4 i pobierz log.
 
@@ -58,7 +59,11 @@ Zapisz, co się stało. Najważniejsze: czy **lampki na przyciskach foteli** zmi
    pokazać `set by hand, paused for this drive` i już nic nie zmieniać.
 3. LATE ENTRY (tylko pasażer i tył) sprawdzisz przy okazji zwykłej jazdy: ktoś wsiada po ponad 5 minutach.
    Off: nic się nie włącza, `got in later, Late entry is off`. On: włącza się od razu.
-4. Na koniec ustaw swoje wartości albo wyłącz AUTO.
+4. STEERING WHEEL: BELOW powyżej OUTSIDE, TIME 1 min, włącz AUTO: grzanie kierownicy włącza się i gaśnie po minucie.
+5. Ustaw swoje wartości, wyłącz auto na co najmniej 20 minut i wróć: wszystkie wartości mają być takie same.
+6. Settings → Autostart = Off, wyłącz auto na co najmniej 20 minut i wróć: nic nie włącza się samo, dopóki nie otworzysz
+   aplikacji. Ustaw z powrotem On.
+7. Settings → Reset all (dwa naciśnięcia) przywraca domyślne. Na koniec ustaw swoje wartości albo wyłącz AUTO.
 
 ## 5. Log
 

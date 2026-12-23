@@ -6,7 +6,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const APP = path.join(__dirname, '..', '..', 'apps', 'bt2_seat_climate');
-const { Seats, SEATS, levelOf, request, CLIMATE, CLIMATE2, TRIES, TRY_MS } = require(path.join(APP, 'seats.js'));
+const { Seats, SEATS, levelOf, request, wheelRequest, CLIMATE, CLIMATE2, WHEEL, TRIES, TRY_MS } = require(path.join(APP, 'seats.js'));
 
 let checks = 0;
 const eq = (a, b, m) => { checks++; assert.deepStrictEqual(a, b, m); };
@@ -19,6 +19,7 @@ function make(opts) {
     const h = {}, sent = [], logs = [];
     const signals = {
         watch: async (iface, inst, handlers) => { h[iface] = Object.assign(h[iface] || {}, handlers); return { proxy: { iface }, shutdown() {} }; },
+        call: async (p, method, v) => { sent.push({ iface: p.iface, method, v }); },
         set: async (p, field, v) => { sent.push({ iface: p.iface, field, v }); if (opts.reject) throw new Error('no answer'); },
     };
     const x = { h, sent, logs, allowed: true };
@@ -113,6 +114,23 @@ function make(opts) {
     x.seats.set('driver', 'heat', 1); x.seats.set('passenger', 'cool', 2); await flush();
     eq(x.sent.length, 2, 'both sent');
 
+    // the steering wheel: on or off, over its own service, confirmed from its status
+    x = make(); await x.seats.start(); x.state(10);
+    const wheel = (coded, avail, on) => { x.feed(WHEEL, 'heatingState', { functionalityCoded: coded, availability: avail, heating: on }); return x.seats.level('driver', 'wheel'); };
+    eq([x.seats.level('driver', 'wheel'), x.seats.wheelFitted], [undefined, undefined], 'not said yet');
+    eq([wheel(true, true, true), wheel(true, false, true), wheel(true, true, false), x.seats.wheelFitted], [1, undefined, 0, true], 'on, not available, off');
+    p = x.seats.set('driver', 'wheel', 1); await flush();
+    eq(x.sent, [{ iface: WHEEL, method: 'requestHeating', v: { requestor: Buffer.from([0, 0, 0, 0, 0]), heating: true } }], 'one call'); wheel(true, true, true);
+    eq((await p).ok, true, 'confirmed'); p = x.seats.set('driver', 'wheel', 0); await flush(); eq(x.sent[1].v.heating, false, 'off'); await x.at(TRY_MS * 10);
+    eq([(await p).ok, x.sent.length], [false, 4], 'never confirmed: 3 tries');
+    x.state(5); eq([(await x.seats.set('driver', 'wheel', 0)).ok, x.sent.length], [false, 4], 'ignition off: nothing sent');
+    eq([wheel(false, false, false), x.seats.wheelFitted], [undefined, false], 'a car without it');
+    [2, -1, true].forEach((v) => { checks++; assert.throws(() => wheelRequest(v)); }); checks++; assert.throws(() => x.seats.set('passenger', 'wheel', 1));
+    if (fs.existsSync(cat)) {
+        const m = JSON.parse(fs.readFileSync(cat, 'utf8')).interfaces[WHEEL].methods.requestHeating.inputs;
+        eq([m.map((q) => q.name), m[0].arrayMinLength], [Object.keys(wheelRequest(1)), wheelRequest(1).requestor.length], 'as in the car\'s catalog');
+    }
+
     // ignition off or unknown, Stop all: nothing sent; switched off between tries: no further try
     x = make(); await x.seats.start();
     eq([(await x.seats.set('driver', 'heat', 1)).ok, x.sent.length], [false, 0], 'car state unknown');
@@ -125,10 +143,16 @@ function make(opts) {
     const sig = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')).signals, w = [];
     Object.keys(sig).forEach((i) => Object.keys(sig[i]).forEach((f) => { if (f[0] !== '_' && /w/.test(sig[i][f])) w.push(f); ok(!/AutoClimate|AutomaticSwitch/i.test(f), f); }));
     eq(w, ['operationStratificationSeatHeating'], 'the only field written');
+    eq(Object.keys(sig).filter((i) => sig[i]._methods).map((i) => [i, sig[i]._methods]), [[WHEEL, ['requestHeating']]], 'the only method called');
 
     // the pages: rear seats only when switched on, and back to the driver when their page goes
     const { pages, pageFor } = require(path.join(APP, 'pages.js'));
     eq(pages(false), ['driver', 'passenger'], 'two pages'); eq(pages(true).length, 4, 'four pages');
     eq([pageFor(pages(true), 'rearLeft'), pageFor(pages(false), 'rearLeft')], [2, 0], 'back to the driver');
+    // the icons, on the GPU's recorder and on the software canvas (they do not know the same shapes)
+    const { icon } = require(path.join(APP, 'icons.js')), RT = path.join(__dirname, '..', 'runtime');
+    const { Recorder } = require(path.join(RT, 'record.js')), { Canvas } = require(path.join(RT, 'canvas.js'));
+    ['heat', 'cool', 'wheel'].forEach((k) => [new Recorder(100, 100), new Canvas(100, 100)].forEach((cv) => { checks++; icon(cv, k, 10, 10, 34, '#ffffff', '#ff5a4a'); }));
+
     console.log('seat climate: ' + checks + ' checks passed');
 })().catch((e) => { console.error('FAIL ' + e.message + '\n' + e.stack.split('\n').slice(1, 4).join('\n')); process.exit(1); });

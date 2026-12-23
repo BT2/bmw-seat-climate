@@ -1,53 +1,46 @@
 'use strict';
 /**
  * Seat Climate - heating and ventilation of every seat: Off / 1 / 2 / 3 by hand, and by itself from the outside
- * temperature (auto.js: limit, level and time for each function of each seat, all off until switched on).
- * The automation runs in the background from the head unit's start (app.json "autostart"), with or without the screen.
+ * temperature (auto.js: limit, level and time for each function of each seat, all off until switched on). On the
+ * driver's page also the steering wheel's heating, on or off, with an automation of its own.
+ * The automation runs in the background from the head unit's start (app.json "autostart"), with or without the screen;
+ * with the setting "Autostart" off only from the moment the app is opened (engine.js).
  * The car's side is seats.js; every value the car sends, every request and every step of the automation is in the app's
  * log (data/bt2_seat_climate.log).
  */
-const path = require('path');
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
-const { Seats } = require('./seats');
-const { Auto, LATE, COLD_CABIN } = require('./auto');
+const { engine } = require('./engine');
+const { LATE, COLD_CABIN } = require('./auto');
 const { NAMES, pages, pageFor, isRear } = require('./pages');
+const { resetRow } = require('./reset');
+const { icon } = require('./icons');
 
 const HEAT = '#ff5a4a', COOL = '#4aa8ff', GOOD = '#2fd27a', SHOW_MS = 8000;
 const OCCUPIED = { person: 'Occupied', child: 'Child seat', empty: 'Empty', none: 'No seat sensor' };
 const LATE_TEXT = { off: 'Off', cold: 'Cabin < ' + COLD_CABIN + ' °C', on: 'On' };
 const levelText = (n) => (n === undefined ? '--' : n === 0 ? 'Off' : String(n));
+const wheelText = (n) => (n === undefined ? '--' : n ? 'On' : 'Off');
 const carText = (n) => (n === undefined ? '--' : n === 10 ? 'Ready to drive' : n >= 7 ? 'Ignition on' : 'Ignition off');
 
-/* With or without the screen: the seats watched, the automation. */
-async function background(bg) {
-    const { settings, signals, log } = bg;
-    let stopped = false;
-    const allowed = () => !stopped;
-    if (bg.onPanic) bg.onPanic((on) => { stopped = !!on; });
-    const seats = new Seats({ signals, log, allowed });
-    const auto = new Auto({ seats, settings, log, allowed, file: path.join(bg.dataDir, 'auto.json') });
-    auto.load();
-    seats.start().catch((e) => log.error('seats: ' + ((e && e.stack) || e)));
-    setInterval(() => { try { auto.tick(); } catch (e) { log.error('auto: ' + ((e && e.stack) || e)); } }, 1000);
-    return { seats, auto, allowed };
-}
+const background = async (bg) => engine(bg);           // with or without the screen
 
 mgu.run({
     background,
     async start(ctx) {
-        const { settings } = ctx, { seats, auto, allowed } = ctx.background || await background(ctx);
+        const { settings } = ctx, { seats, auto, allowed, begin } = ctx.background || await background(ctx);
         let seat = 'driver';
         const list = () => pages(settings.get('rearSeats'));
         const go = (i) => { const l = list(); seat = l[((i % l.length) + l.length) % l.length]; return render(); };
 
         /** What the last request or the automation says, under the levels. */
         function line(t, kind) {
+            const say = kind === 'wheel' ? wheelText : levelText;
             const j = seats.job(seat, kind), a = auto.text(seat, kind), recent = j && (j.status === 'sending' || Date.now() - j.at < SHOW_MS);
-            if (recent && j.status === 'failed') return [levelText(j.level) + ' not set: ' + j.why, t.warn];
+            if (recent && j.status === 'failed') return [say(j.level) + ' not set: ' + j.why, t.warn];
             if (a) return ['Auto: ' + a, t.text];
             if (!recent) return ['Auto is off', t.dim];
-            return j.status === 'ok' ? [levelText(j.level) + ': confirmed by the car', GOOD] : ['Sending ' + levelText(j.level) + ' ...', t.dim];
+            return j.status === 'ok' ? [say(j.level) + ': confirmed by the car', GOOD] : ['Sending ' + say(j.level) + ' ...', t.dim];
         }
 
         /** A choice with - and +: label, value. */
@@ -60,9 +53,11 @@ mgu.run({
         }
 
         /** One function of the seat on show: the car's level, the choice by hand, the automation. */
-        function card(cv, t, x, kind, title, color) {
+        function card(cv, t, x, kind, title, color, h) {
             const n = seats.level(seat, kind), c = auto.conf(seat, kind), w = 748, l = x + 36, half = 326, r = x + w - 36 - half;
-            G.panel(cv, t, x, 52, w, 380, title);
+            G.panel(cv, t, x, 52, w, h, '');
+            icon(cv, kind, l, 65, 34, t.text, color);
+            cv.text(title, l + 46, 94, 26, t.text, { font: 'bold' });
             cv.text(levelText(n), l, 150, 46, n ? color : t.text, { font: 'bold' });
             for (let i = 1; i <= 3; i++) cv.roundRect(x + 260 + (i - 1) * 152, 122, 136, 24, 6, n >= i ? color : '#ffffff1f');
             G.segment(cv, t, l, 166, w - 72, 56, [0, 1, 2, 3].map((v) => ({
@@ -86,24 +81,57 @@ mgu.run({
             })));
         }
 
+        /** A text in one line, or in two when it is wider than w. */
+        function lines(cv, s, w) {
+            const words = s.split(' '), out = [''];
+            words.forEach((q) => {
+                const i = out.length - 1, longer = out[i] ? out[i] + ' ' + q : q;
+                if (i < 1 && out[i] && cv.textWidth(longer, 18) > w) out.push(q); else out[i] = longer;
+            });
+            return out;
+        }
+
+        /** The steering wheel, under the driver's cards: on or off by hand, the automation. */
+        function wheel(cv, t, y) {
+            const kind = 'wheel', n = seats.level(seat, kind), c = auto.conf(seat, kind), by = y + 18, s = line(t, kind);
+            G.panel(cv, t, 36, y, 1528, 84, '');
+            icon(cv, kind, 58, y + 21, 46, t.text, HEAT);
+            cv.text('Steering wheel', 118, y + 32, 24, t.text, { font: 'bold' });
+            cv.text(wheelText(n), 310, y + 32, 24, n ? HEAT : t.text, { font: 'bold' });
+            lines(cv, s[0], 370).forEach((q, i, all) => cv.text(q, 118, y + (all.length > 1 ? 53 + i * 20 : 60), 18, s[1]));
+            G.segment(cv, t, 500, by, 170, 48, [0, 1].map((v) => ({
+                label: wheelText(v), key: kind + v, on: n === v,
+                run: () => { auto.byHand(seat, kind); seats.set(seat, kind, v); return render(); },
+            })));
+            cv.text('AUTO', 698, by + 31, 20, t.dim, { font: 'bold' });
+            G.button(cv, t, 762, by, 110, 48, c.on ? 'On' : 'Off', () => { auto.change(seat, kind, 'on', !c.on); return render(); }, { key: kind + 'auto', primary: c.on });
+            stepper(cv, t, 900, by, 318, kind, 'limit', 'BELOW', c.limit + ' °C');
+            stepper(cv, t, 1234, by, 298, kind, 'minutes', 'TIME', c.minutes ? c.minutes + ' min' : 'No limit');
+        }
+
         function render() {
             const t = ctx.theme(), l = list(), i = pageFor(l, seat);
             seat = l[i];
             const cv = ctx.canvas(1600, 520).clear(t.bg), temp = seats.tempC(), cabin = seats.cabinC();
             G.frame(cv, t, l.map((s) => NAMES[s]), i, [!allowed() && { text: 'STOPPED' }]);
-            card(cv, t, 36, 'heat', 'Heating', HEAT);
-            if (!isRear(seat) || settings.get('rearCool')) card(cv, t, 816, 'cool', 'Ventilation', COOL);
+            // (no steering wheel heating in this car: the cards keep the whole height)
+            const strip = seat === 'driver' && seats.wheelFitted !== false, h = strip ? 326 : 380;
+            card(cv, t, 36, 'heat', 'Heating', HEAT, h);
+            if (!isRear(seat) || settings.get('rearCool')) card(cv, t, 816, 'cool', 'Ventilation', COOL, h);
+            if (strip) wheel(cv, t, 384);
             if (isRear(seat)) cv.text('In the rear the car cannot tell a child seat from a person: leave Auto off with a child seat.', 72, 456, 20, t.warn);
             [['OUTSIDE', temp === undefined ? '--' : temp.toFixed(1) + ' °C'], ['CABIN', cabin === undefined ? '--' : (cabin > 6 ? cabin.toFixed(1) : '6 or less') + ' °C'], ['SEAT', OCCUPIED[seats.occupancy(seat)] || '--'], ['CAR', carText(seats.state)]]
                 .forEach((r, k) => {
-                    cv.text(r[0], 72 + k * 380, 490, 18, t.dim, { font: 'bold' });
-                    cv.text(r[1], 72 + k * 380 + 110, 492, 26, t.text, { font: 'bold' });
+                    cv.text(r[0], 72 + k * 380, 498, 18, t.dim, { font: 'bold' });
+                    cv.text(r[1], 72 + k * 380 + 110, 500, 26, t.text, { font: 'bold' });
                 });
             return ctx.ui.image('MAIN_GFX', cv);
         }
 
         ctx.ui.onClick('BTN_PAGE', () => go(pageFor(list(), seat) + 1));
         if (ctx.onTab) ctx.onTab(go);
-        ctx.loop('MAIN', 5, render);
+        if (ctx.settingsRow) ctx.settingsRow(resetRow(settings));
+        // drawn only while it is on the screen: with "Autostart" off the work begins here
+        ctx.loop('MAIN', 5, () => { begin(); return render(); });
     },
 });

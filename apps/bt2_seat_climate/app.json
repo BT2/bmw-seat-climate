@@ -1,8 +1,8 @@
 {
   "id": "bt2_seat_climate",
   "title": "Seat Climate",
-  "description": "Seat heating and ventilation by the outside temperature: limit, level and time for every seat",
-  "version": "0.3.0",
+  "description": "Seat heating, seat ventilation and steering wheel heating by the outside temperature",
+  "version": "0.4.0",
   "vendor": "custom",
   "loggingId": "OAB7",
   "autostart": true,
@@ -27,6 +27,11 @@
       "_optional": "the temperature in the cabin",
       "statusTemperatureInside": "rs"
     },
+    "de.bmw.body.steeringwheelcomfort.SteeringWheelClimate": {
+      "_optional": "the steering wheel heating",
+      "_methods": ["requestHeating"],
+      "heatingState": "rs"
+    },
     "de.bmw.infrastructure.EnvironmentalInformation": {
       "_optional": "the outside temperature",
       "ExteriorTemperature": "s"
@@ -45,6 +50,7 @@
       "buttons": [["BTN_PAGE", "Next page"], ["BTN_SETTINGS", "Settings"]] }
   ],
   "settings": [
+    {"key": "autostart", "label": "Autostart", "type": "bool", "default": true},
     {"key": "rearSeats", "label": "Rear seats", "type": "bool", "default": false},
     {"key": "rearCool", "label": "Rear ventilation", "type": "bool", "default": false, "when": {"rearSeats": true}},
     {"key": "theme", "label": "Colour theme", "type": "choice", "default": "m_tricolour",

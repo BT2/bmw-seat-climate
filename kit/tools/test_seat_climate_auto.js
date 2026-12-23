@@ -7,8 +7,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const APP = path.join(__dirname, '..', '..', 'apps', 'bt2_seat_climate');
-const { Seats, SEATS, KINDS, CLIMATE, CLIMATE2 } = require(path.join(APP, 'seats.js'));
-const { Auto } = require(path.join(APP, 'auto.js'));
+const { Seats, SEATS, KINDS, PARTS, CLIMATE, CLIMATE2, WHEEL } = require(path.join(APP, 'seats.js'));
+const { Auto, DEFAULTS } = require(path.join(APP, 'auto.js'));
+const { engine } = require(path.join(APP, 'engine.js'));
+const { resetRow } = require(path.join(APP, 'reset.js'));
 
 let checks = 0;
 const eq = (a, b, m) => { checks++; assert.deepStrictEqual(a, b, m); };
@@ -26,6 +28,7 @@ async function make(sets, opts) {
         const log = { info: (m) => x.logs.push(m), warn: (m) => x.logs.push('W ' + m) };
         const signals = {
             watch: async (iface, inst, handlers) => { h[iface] = Object.assign(h[iface] || {}, handlers); return { proxy: {}, shutdown() {} }; },
+            call: async (p, m, v) => { if (m !== 'requestHeating') return; const n = v.heating ? 1 : 0; x.sent.push('driver.wheel=' + n); if (!x.deaf) x.level('driver', 'wheel', n); },
             set: async (p, field, v) => {
                 Object.keys(SEATS).forEach((s) => Object.keys(KINDS).forEach((k) => {
                     const m = /^STUFE_(\d)$/.exec(v[KINDS[k].op + SEATS[s].op]);
@@ -37,10 +40,10 @@ async function make(sets, opts) {
         x.seats = new Seats({ signals, log, allowed: () => x.allowed, setTimer: (fn, ms) => { timers.push({ id: ++id, fn, at: x.t + ms }); return id; },
             clearTimer: (n) => { timers = timers.filter((q) => q.id !== n); } });
         await x.seats.start();
-        x.auto = new Auto({ seats: x.seats, settings: { get: (k) => x.values[k], set: (k, v) => { x.values[k] = v; } }, file: x.file, log,
+        x.auto = new Auto({ seats: x.seats, settings: x.settings ? x.settings() : { get: (k) => x.values[k], set: (k, v) => { x.values[k] = v; } }, file: x.file, log,
             allowed: () => x.allowed, clock: () => x.t, wall: () => x.wall + x.t });
         x.auto.load();
-        Object.keys(SEATS).forEach((s) => Object.keys(KINDS).forEach((k) => x.level(s, k, x.lv[s + '.' + k] || 0)));
+        PARTS.forEach((q) => x.level(q.seat, q.kind, x.lv[q.key] || 0));
         if (x.temp !== undefined) x.setTemp(x.temp);
         if (x.cabin !== undefined) x.setCabin(x.cabin);
         if (x.occ) x.sit(x.occ);
@@ -48,6 +51,7 @@ async function make(sets, opts) {
     };
     x.level = (s, k, n) => {
         x.lv[s + '.' + k] = n;
+        if (k === 'wheel') { x.h[WHEEL].heatingState({ functionalityCoded: true, availability: true, heating: n === 1 }); return; }
         const f = KINDS[k].status + SEATS[s].field; x.h[CLIMATE][f]({ [KINDS[k].member + SEATS[s].field]: n });
     };
     x.setTemp = (c) => { x.temp = c; x.h['de.bmw.infrastructure.EnvironmentalInformation'].ExteriorTemperature({ temperatureExterior: c === null ? 255 : (c + 40) * 2 }); };
@@ -67,6 +71,14 @@ async function make(sets, opts) {
     x.phase = (k) => x.auto.st[k].phase;
     await x.boot();
     return x;
+}
+/** The kit's own Settings (cut from mgu.js, as hu-stub.js does) on a folder of its own, read again at each call: a start of the app. */
+function saved() {
+    const d = fs.mkdtempSync(path.join(dir, 'data-')), src = fs.readFileSync(path.join(__dirname, '..', 'runtime', 'mgu.js'), 'utf8').replace(/\r\n/g, '\n');
+    const Settings = new Function('fs', 'path', 'DATA_DIR', 'log', src.match(/class Settings[\s\S]*?\n}\n/)[0] + '\nreturn Settings;')(fs, path, d, console);
+    const schema = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')).settings;
+    const open = () => (open.now = new Settings(schema));
+    return open;
 }
 const heat = { driverHeatAuto: true }, cool = { driverCoolAuto: true };
 const take = (x) => x.sent.splice(0);
@@ -236,6 +248,54 @@ const tests = {
     async 'a glitch of the car state ends no drive'() {
         const x = await make(heat); x.state(10); x.setTemp(-5); await x.run(700); eq(take(x).length, 2, 'on and off'); x.state(8); await x.run(5); x.state(10); await x.run(100); eq(x.sent, [], 'same drive');
     },
+    async 'the steering wheel: below its own limit, its own time, beside the seat'() {
+        const x = await make({ driverWheelAuto: true, driverWheelLimit: 5, driverWheelMinutes: 5, driverHeatAuto: true, driverCoolAuto: true });
+        eq(x.auto.conf('driver', 'wheel'), { on: true, limit: 5, level: 1, minutes: 5, late: 'on' }, 'conf');
+        x.setTemp(5); x.state(10); await x.run(30); eq(x.sent, [], 'at the limit: nothing'); x.setTemp(4); await x.run(2); eq(take(x), ['driver.wheel=1'], 'on, the seat not yet');
+        x.setTemp(-1); await x.run(2); eq(take(x), ['driver.heat=2'], 'the seat too, the wheel stays'); await x.run(300); eq(take(x), ['driver.wheel=0'], 'off after 5 min, the seat goes on');
+        await x.run(120); eq([x.sent, x.phase('driver.wheel')], [[], 'done'], 'not again in the drive');
+        x.auto.step('driver', 'wheel', 'limit', 1); eq([x.values.driverWheelLimit, x.auto.conf('driver', 'heat').limit], [6, 0], 'its limit is its own');
+        x.auto.change('driver', 'wheel', 'limit', 30); eq(x.values.driverWheelLimit, 30, 'and not held by the ventilation');
+        const y = await make({ driverWheelAuto: true, driverCoolAuto: true }); y.lv['driver.cool'] = 2; await y.boot(); y.setTemp(-3); y.state(10); await y.run(3); eq(y.sent, ['driver.wheel=1'], 'also with the seat ventilated');
+    },
+    async 'the steering wheel by hand, a short stop, off by default'() {
+        const x = await make({ driverWheelAuto: true }); x.setTemp(-5); x.state(10); await x.run(60); eq(take(x), ['driver.wheel=1'], 'on');
+        x.level('driver', 'wheel', 0); await x.run(60); eq([x.sent, x.phase('driver.wheel')], [[], 'manual'], 'the button on the car wins');
+        const y = await make({ driverWheelAuto: true }); y.setTemp(-5); y.state(10); await y.run(240); take(y); await y.stopFor(120); await y.run(2); eq(take(y), ['driver.wheel=1'], 'on again after a short stop');
+        await y.run(350); eq(y.sent, [], 'the rest'); await y.run(20); eq(y.sent, ['driver.wheel=0'], 'of its 10 minutes');
+        const z = await make({}); z.setTemp(-20); z.state(10); await z.run(60); eq(z.sent, [], 'off until switched on');
+    },
+    async 'every choice is kept when the car is switched off'() {
+        const open = saved(), x = await make({}, { settings: open }), want = { heat: { on: true, limit: 3, level: 3, minutes: 15, late: 'on' }, cool: { on: true, limit: 22, level: 1, minutes: 5, late: 'off' } };
+        const all = () => Object.keys(SEATS).map((s) => ({ heat: x.auto.conf(s, 'heat'), cool: x.auto.conf(s, 'cool') }));
+        Object.keys(SEATS).forEach((s) => ['heat', 'cool'].forEach((k) => Object.keys(want[k]).forEach((f) => x.auto.change(s, k, f, want[k][f]))));
+        x.auto.change('driver', 'wheel', 'on', true); x.auto.change('driver', 'wheel', 'limit', 7);
+        open.now.set('rearSeats', true, 'user');
+        eq(all(), Object.keys(SEATS).map(() => want), 'chosen'); x.t += 8 * 3600000; await x.boot();
+        eq([all(), open.now.get('rearSeats')], [Object.keys(SEATS).map(() => want), true], 'the same after a night and a fresh start');
+        eq(x.auto.conf('driver', 'wheel'), { on: true, limit: 7, level: 1, minutes: 10, late: 'on' }, 'the steering wheel too');
+    },
+    async 'Reset all: pressed twice, everything back to the defaults, also after a restart'() {
+        const open = saved(), x = await make({}, { settings: open }); let now = 1e6;
+        x.auto.change('driver', 'heat', 'on', true); x.auto.change('driver', 'heat', 'limit', 5); x.auto.change('passenger', 'cool', 'minutes', 0); x.auto.change('driver', 'wheel', 'limit', 9); open.now.set('rearSeats', true, 'user');
+        x.setTemp(-5); x.state(10); await x.run(5); eq(take(x), ['driver.heat=2'], 'heating');
+        const s = open.now, row = resetRow(s, () => now), quiet = row.value();
+        eq(row.open(), null, 'stays in the settings'); eq(x.auto.conf('driver', 'heat').limit, 5, 'once: nothing yet'); eq(/again/.test(row.value()), true, 'asks');
+        now += 5001; eq(row.value(), quiet, 'too late'); row.open(); eq(x.auto.conf('driver', 'heat').limit, 5, 'asks anew'); now += 1000; row.open();
+        eq([x.auto.conf('driver', 'heat'), x.auto.conf('passenger', 'cool'), x.auto.conf('driver', 'wheel'), s.get('rearSeats')], [DEFAULTS.heat, DEFAULTS.cool, DEFAULTS.wheel, false], 'defaults');
+        eq(/^Done/.test(row.value()), true, 'says so'); now += 1000; row.open(); eq(/again/.test(row.value()), true, 'a third press only asks'); now += 6000; eq(row.value(), quiet, 'quiet again');
+        await x.run(5); eq(take(x), ['driver.heat=0'], 'what Auto had on goes off');
+        eq(s.history()[0].before.driverHeatLimit, 5, 'the old ones are in the history');
+        await x.boot(); eq([x.auto.conf('driver', 'heat'), open.now.get('rearSeats')], [DEFAULTS.heat, false], 'after a restart'); await x.run(60); eq(x.sent, [], 'nothing starts');
+    },
+    async 'Autostart: on by default; off: nothing runs until the app is opened'() {
+        const open = saved(), start = () => { const w = [], ticks = []; const e = engine({ settings: open(), dataDir: dir, log: { info() {}, warn() {}, error() {} }, every: (fn) => ticks.push(fn),
+            signals: { watch: async (iface) => { w.push(iface); return { proxy: {}, shutdown() {} }; } } }); return { e, w, ticks }; };
+        const a = start(); eq([open.now.get('autostart'), a.w.length > 0, a.ticks.length], [true, true, 1], 'installed: runs with the car');
+        a.e.begin(); eq(a.ticks.length, 1, 'opened: not a second time'); open.now.set('autostart', false, 'user');
+        const b = start(); eq([b.w.length, b.ticks.length], [0, 0], 'off: the car is not even read'); b.e.begin(); b.e.begin(); eq([b.w.length, b.ticks.length], [a.w.length, 1], 'opened: runs, once');
+        open.now.resetDefaults('reset'); eq(start().ticks.length, 1, 'Reset all: on again');
+    },
     async 'a spoilt file is a fresh start'() {
         const x = await make(heat); fs.writeFileSync(x.file, '{"driving":true,"at":1,"st":{"driver.heat":{"phase":"x"}}}'); await x.boot(); fs.writeFileSync(x.file, 'null'); await x.boot(); fs.writeFileSync(x.file, '{'); await x.boot();
         x.state(10); x.setTemp(-5); await x.run(35); eq(x.sent, ['driver.heat=2'], 'works');
@@ -247,7 +307,8 @@ const tests = {
     for (const name of Object.keys(tests)) {
         try { await tests[name](); } catch (e) { bad++; console.error('FAIL ' + name + ': ' + e.message + '\n' + String(e.stack).split('\n').filter((l) => /test_seat_climate_auto|auto\.js/.test(l)).slice(0, 2).join('\n')); }
     }
-    fs.readdirSync(dir).forEach((f) => fs.unlinkSync(path.join(dir, f))); fs.rmdirSync(dir);
+    const clear = (d) => { fs.readdirSync(d).forEach((f) => { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) clear(p); else fs.unlinkSync(p); }); fs.rmdirSync(d); };
+    clear(dir);
     console.log('seat climate automation: ' + Object.keys(tests).length + ' cases, ' + checks + ' checks, ' + bad + ' failed');
     process.exit(bad ? 1 : 0);
 })();
