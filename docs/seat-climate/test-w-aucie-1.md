@@ -1,26 +1,37 @@
 # Seat Climate 0.3.0: pierwszy test w aucie
 
-Potrzebne: pendrive (FAT32 lub exFAT), laptop z kluczem SSH do pobrania logu, około 15 minut.
+Potrzebne: internet w aucie (albo pendrive), telefon do logowania w GitHubie, laptop z kluczem SSH do pobrania logu, około 15 minut.
 Auto stoi na zewnątrz, bieg P, silnik pracuje (ekran aplikacji ma pokazać `Ready to drive`).
 
-## 1. Pendrive (na laptopie)
+## 1. Instalacja przez MGU Store z prywatnego repo (zalecane)
 
-PowerShell, zamiast `E:` wpisz literę swojego pendrive'a:
+Auto musi mieć internet (Wi-Fi z telefonu lub inne połączenie widoczne w Store).
+
+1. MGU Store → **Settings → Accounts → Sign in with GitHub**. Zeskanuj kod QR, wpisz kod na telefonie i zaloguj się na
+   konto `BT2`.
+2. Zainstaluj na koncie aplikację GitHub **mgu-store** (Store pokaże kod QR). Wybierz **Only select repositories**
+   i tylko `bmw-seat-climate`. Aplikacja może jedynie czytać zawartość tego repo.
+3. **Sources → Add source**, wpisz `BT2/bmw-seat-climate`, wybierz **Branch**, potem `main`.
+4. **Store → Seat Climate → Install**. Auto samo zbuduje aplikację na swoim SDK (limit 10 minut).
+   Instalacja restartuje wszystkie działające aplikacje, więc zrób to na postoju.
+5. Po instalacji cała automatyka jest wyłączona.
+
+Zamiast logowania można użyć tokenu GitHub (fine-grained, tylko to repo, **Contents: Read-only**) przez **Add token**.
+Kolejną wersję Store pokaże jako aktualizację. Sam jej nie zainstaluje.
+
+Jeśli Store odmówi instalacji, zrób zdjęcie komunikatu i spróbuj z pendrive'a.
+
+## 2. Zapasowo: pendrive, bez internetu i logowania
+
+PowerShell na laptopie, zamiast `E:` wpisz literę swojego pendrive'a (FAT32 lub exFAT):
 
 ```powershell
 New-Item -ItemType Directory -Force E:\oap
 Copy-Item "C:\Repos\bmw-seat-climate\dist\seat_climate@0.3.0.tgz" E:\oap\
 ```
 
-Nie udostępniaj tego pliku nikomu: zawiera SDK BMW.
-
-## 2. Instalacja przez MGU Store
-
-1. Włóż pendrive. W MGU Store otwórz **Sources**: pendrive powinien pojawić się sam.
-2. **Store → Seat Climate → Install**. Jeśli aplikacji nie widać, ustaw filtr na **All sources**.
-3. Ikona pojawi się w aplikacjach. Po instalacji cała automatyka jest wyłączona.
-
-Jeśli Store odmówi instalacji, zrób zdjęcie komunikatu i na tym skończ.
+Włóż pendrive do auta. **Sources** powinno pokazać go samo, potem **Store → Seat Climate → Install**. Jeśli aplikacji nie
+widać, ustaw filtr na **All sources**. Nie udostępniaj tego pliku nikomu: zawiera SDK BMW.
 
 ## 3. Test ręczny
 
@@ -64,8 +75,3 @@ scp -i $Key "${Car}:/var/opt/public/oap/oap_*/data/seat_climate.log" "$HOME\bmw-
 - **Usunięcie:** MGU Store → Installed → Seat Climate → Remove. Usuwa też dane aplikacji.
 - **Grzanie nie gaśnie:** wyłącz je przyciskiem w aucie. Automatyka tej funkcji milknie wtedy do końca jazdy.
 - **Zatrzymanie wszystkiego:** Settings → Stop all. Aplikacja nic więcej nie wysyła do auta.
-
-## Później: aktualizacje bez pendrive'a
-
-MGU Store umie sam budować aplikację z prywatnego repo `BT2/bmw-seat-climate` (gałąź `main`). Wymaga to internetu w aucie
-oraz logowania do GitHuba w Settings → Accounts. Repo jest przygotowane tak, że Store pokaże z niego tylko Seat Climate.
