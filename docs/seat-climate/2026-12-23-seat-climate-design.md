@@ -112,3 +112,10 @@ fotela. Najwyżej 3 próby, potem komunikat na ekranie i koniec prób.
   tylko pola poziomu; obejmuje wyłącznie fotele przednie).
 - Instalacja nie może naruszyć MGU Store ani jego aplikacji. Sposób instalacji sprawdzamy przed etapem 3.
 - Zbudowany pakiet zawiera SDK BMW: tylko do własnego auta, bez publikowania.
+
+## Uzupełnienie: tylko to, co jest zamontowane (2026-12-23)
+
+Ręczne poziomy grzania i wentylacji nie są w BMW płatne; płatna jest tylko fabryczna automatyka, a tej aplikacja nie używa.
+Aplikacja steruje grzaniem i wentylacją wyłącznie tych foteli, które mają je zamontowane. Auto podaje dla każdego fotela
+i trybu poziom 0–3 albo 15 (`SIGNAL_UNGUELTIG`, brak ważnego sygnału). Założenie do sprawdzenia w aucie: 15 na stałe oznacza
+brak funkcji. Do tego czasu wersja testowa niczego nie ukrywa, bo odczyt wentylacji nie został jeszcze potwierdzony.
