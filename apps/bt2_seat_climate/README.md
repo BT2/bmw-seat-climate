@@ -5,7 +5,7 @@ iDrive 7 (MGU). Each seat has its own limit, level and time. The levels can also
 
 ![Driver's page: heating and the steering wheel on by themselves at -3 °C](../../docs/screens/bt2_seat_climate.png)
 
-> **Test version.** Tried on one car so far, and only partly: see [Status](#status). Use it at your own risk.
+> **Tried on one car so far**, and not everything on it: see [Status](#status). Use it at your own risk.
 > **Seat heating can burn** a person who does not feel the heat well or cannot switch it off, such as a small child. Leave
 > *Auto* off for a seat with a child seat, an animal or such a person.
 
@@ -13,7 +13,7 @@ iDrive 7 (MGU). Each seat has its own limit, level and time. The levels can also
 
 With the [MGU Store](https://github.com/robertnisipeanu/mgu-store) in the car and internet access:
 
-1. **Sources → Add source**, enter `BT2/bmw-seat-climate`, choose **Branch**, then `main`.
+1. **Sources → Add source**, enter `BT2/bmw-seat-climate`, choose **Branch**, then `main` (not *Releases*: they have no package).
 2. **Store → Seat Climate → Install**. The head unit builds the app itself, which can take some minutes.
 
 Everything is off after installing. **Remove** in the Store takes the app and its settings away again.
@@ -65,12 +65,12 @@ climate, and does not unlock it. (Up to 0.4.1 it wrote a status that also has th
 
 ## Status
 
-As of version 0.4.4:
+As of version 1.0.0:
 
 | | |
 |---|---|
 | Works in the car | installing from the MGU Store, the outside temperature, the seats' levels, the steering wheel's heating, who sits in the passenger's seat (from the airbag unit; the rear seats only by their belts) |
-| Not confirmed in the car yet | the cabin temperature, how it goes on after a short stop, that a request leaves the heat distribution as it was |
+| Not confirmed in the car yet | the cabin temperature, and with it no heating later in a drive with a warm cabin (new in 0.4.4), how it goes on after a short stop, that a request leaves the heat distribution as it was |
 | Left-hand drive only | the rear seats are the car's "behind the driver" and "behind the passenger"; in a right-hand drive car left and right may be swapped |
 | Tested without a car | the rules above, on a simulated car, also in the repository's checks: `node kit/tools/test_seat_climate.js` and `node kit/tools/test_seat_climate_auto.js` |
 

@@ -6,12 +6,13 @@ BMW with iDrive 7 (MGU). Each seat has its own limit, level and time.
 <a href="apps/bt2_seat_climate/README.md"><img src="docs/screens/bt2_seat_climate.png" alt="Seat Climate: the driver's page, heating and the steering wheel on by themselves at -3 °C" width="100%"></a>
 
 **[What it does, what works, and what to look out for](apps/bt2_seat_climate/README.md)**: read it first, above all with a
-child seat. It is a **test version**, tried on one car so far. Use it at your own risk.
+child seat. Tried on one car so far. Use it at your own risk.
 
 ## Install
 
 With the [MGU Store](https://github.com/robertnisipeanu/mgu-store) in the car: *Sources → Add source* → `BT2/bmw-seat-climate`,
-*Branch* `main`, then *Store → Seat Climate → Install*.
+*Branch* `main`, then *Store → Seat Climate → Install*. *Tags* works the same with released versions only. Don't choose
+*Releases*: they have no package, because a built one contains BMW's SDK. The head unit builds the app itself.
 
 This repository has only this one app. Other apps are in
 [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps), a source of its own.
