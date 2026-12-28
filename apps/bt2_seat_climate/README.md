@@ -26,12 +26,15 @@ Everything is off after installing. **Remove** in the Store takes the app and it
 | **AUTO** | The automation for this function of this seat |
 | **BELOW / ABOVE** | The outside temperature: heating starts below it (0 °C by default), ventilation above it (18 °C) |
 | **LEVEL** | The level the automation sets (2 by default) |
-| **TIME** | Off again after this long (10 min by default). *No limit*, past 60 min: off once the temperature is 2 °C past the limit for half a minute, so on a cold day it heats all the way |
+| **TIME** | Off again after this long (10 min by default). *No limit*, past 60 min: off once the temperature is 2 °C past the limit for half a minute, so on a cold day it heats all the way; once off, it comes back only in a cold cabin |
 | **LATE ENTRY** | Not for the driver. Whether it still starts for someone who gets in more than 5 minutes into the drive: by default heating does not, ventilation does. Heating can also depend on the cabin being below 15 °C |
 
 How it behaves:
 
 - It starts as soon as the car is ready to drive and the temperature is past the limit, with the app closed too.
+- **Heating is for a cold start.** When the temperature only falls below the limit later than 5 minutes into the drive,
+  heating (any seat, and the steering wheel) starts only while the cabin is below 15 °C. The 5 minutes count anew when you
+  switch *Auto* on or move the limit, and for someone who gets in later. Ventilation does not ask for the cabin.
 - The app never has heating and ventilation of a seat on together: choosing one on the screen first switches the other off.
   Their limits stay at least 4 °C apart.
 - **Your hand wins.** A level changed on the seat's button or on the screen pauses *Auto* for that function until the end of
@@ -62,12 +65,12 @@ climate, and does not unlock it. (Up to 0.4.1 it wrote a status that also has th
 
 ## Status
 
-As of version 0.4.3:
+As of version 0.4.4:
 
 | | |
 |---|---|
-| Works in the car | installing from the MGU Store, the outside temperature, the seats' levels, reading the steering wheel's heating, who sits in the passenger's seat (from the airbag unit; the rear seats only by their belts) |
-| Not confirmed in the car yet | switching the steering wheel's heating (up to 0.4.2 the car refused the request), the cabin temperature, how it goes on after a short stop, that a request leaves the heat distribution as it was |
+| Works in the car | installing from the MGU Store, the outside temperature, the seats' levels, the steering wheel's heating, who sits in the passenger's seat (from the airbag unit; the rear seats only by their belts) |
+| Not confirmed in the car yet | the cabin temperature, how it goes on after a short stop, that a request leaves the heat distribution as it was |
 | Left-hand drive only | the rear seats are the car's "behind the driver" and "behind the passenger"; in a right-hand drive car left and right may be swapped |
 | Tested without a car | the rules above, on a simulated car, also in the repository's checks: `node kit/tools/test_seat_climate.js` and `node kit/tools/test_seat_climate_auto.js` |
 
@@ -87,7 +90,7 @@ through the log before you publish it.
 
 It writes two things: one level field of `Climate.operationStratificationSeatHeating`, with every other field at "no action"
 (the heat distribution at the catalog's default, 31; that it means "no action" is an assumption), and `SteeringWheelClimate.requestHeating`. The meaning of that method's five
-`requestor` bytes is not known; zeros are sent.
+`requestor` bytes is not known; zeros are sent, and the car takes them.
 
 **Try it on a PC** (Windows, with the SDK as in [3.1](../../README.md#31-get-the-sdk-from-your-unit)):
 `docs\seat-climate\podglad\podglad.cmd` opens the app at http://localhost:8078 with buttons for a simulated car: seat belts,

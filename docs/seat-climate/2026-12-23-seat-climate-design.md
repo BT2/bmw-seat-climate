@@ -223,3 +223,16 @@ Do sprawdzenia w aucie: czy 31 w rozkładzie ciepła niczego nie zmienia i czy k
   przyjmie zera, pokaże dopiero następny test.
 - **Kto siedzi w tym aucie:** działa `BeltContactSeatOccupancy` (moduł poduszek). Czujnik ma tylko fotel pasażera, a kierowca i tył
   zgłaszają "brak systemu", więc tam decyduje pas. `SeatInformation` w tym aucie nie ma.
+
+## Uzupełnienie: ciepła kabina w trakcie jazdy (0.4.4, 2026-12-28)
+
+Kierownica z 0.4.3 działa w aucie, więc auto przyjmuje zera w `requestor`.
+
+Z jazdy użytkownika: po 15 min, w kabinie ponad 15 °C, na zewnątrz spadło z 3,5 do 2,5 °C przy progu 3 °C i ruszyło grzanie fotela
+kierowcy. Powód: Auto czekało na próg przez całą jazdę, a kabina liczyła się tylko dla spóźnionego pasażera i tyłu.
+- Teraz **grzanie (wszystkie fotele i kierownica) po pierwszych 5 minutach rusza tylko, gdy w kabinie jest poniżej 15 °C**. Gdy temperatury
+  w kabinie nie widać, nie rusza.
+- 5 minut liczy się od nowa po włączeniu Auto, przesunięciu progu, włączeniu Automation i dla kogoś, kto dopiero wsiadł.
+- To, co przerwał krótki postój, dostaje resztę czasu jak dotąd. To, co już grzeje, nie gaśnie od ciepłej kabiny.
+- "No limit": po wyłączeniu przez temperaturę wraca tylko w zimnej kabinie.
+- Wentylacja bez zmian.
