@@ -1,5 +1,5 @@
 name: Bug report
-description: One of the apps doesn't work right on your car
+description: Seat Climate doesn't work right on your car
 labels: ["bug"]
 body:
   - type: markdown
@@ -8,29 +8,6 @@ body:
         Thanks for reporting. A log is the most useful thing you can send: with it we can usually see what went wrong.
 
         **Please don't post your VIN, phone number, location or anything else personal.**
-  - type: dropdown
-    id: app
-    attributes:
-      label: App
-      options:
-        - Ambient config
-        - Brake Test
-        - Doom
-        - Drag Timer
-        - eDrive
-        - Engine Config
-        - Fault Scanner
-        - G-Force
-        - Live Data
-        - M Vitals
-        - Redline
-        - Service
-        - Transmission Config
-        - Virtual Dyno
-        - Warm-Up
-        - Other / more than one
-    validations:
-      required: true
   - type: input
     id: version
     attributes:

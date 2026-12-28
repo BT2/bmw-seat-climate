@@ -2,7 +2,7 @@
 
 const assert = require('assert');
 const path = require('path');
-const kit = path.resolve('dist/live_data/source/javascript/kit');
+const kit = path.resolve('dist/bt2_seat_climate/source/javascript/kit');
 const { followDisplayLanguage } = require(path.join(kit, 'hmi-language'));
 const { getLanguage, t } = require(path.join(kit, 'i18n'));
 const { HmiText } = require(path.join(kit, 'hmi-text'));

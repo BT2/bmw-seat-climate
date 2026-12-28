@@ -92,7 +92,7 @@ It writes two things: one level field of `Climate.operationStratificationSeatHea
 (the heat distribution at the catalog's default, 31; that it means "no action" is an assumption), and `SteeringWheelClimate.requestHeating`. The meaning of that method's five
 `requestor` bytes is not known; zeros are sent, and the car takes them.
 
-**Try it on a PC** (Windows, with the SDK as in [3.1](../../README.md#31-get-the-sdk-from-your-unit)):
+**Try it on a PC** (Windows, with the SDK as in [the kit's README](https://github.com/cauliflowermossgrape/idrive7-apps#31-get-the-sdk-from-your-unit)):
 `docs\seat-climate\podglad\podglad.cmd` opens the app at http://localhost:8078 with buttons for a simulated car: seat belts,
 temperatures, ignition. The design notes and the car test are in [docs/seat-climate](../../docs/seat-climate) (in Polish).
 

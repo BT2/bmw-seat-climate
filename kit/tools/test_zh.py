@@ -112,46 +112,6 @@ except ValueError:
     pass
 else:
     raise AssertionError('build must reject bundles exceeding 1024 strings')
-service_date_test = r'''
-const assert = require('assert');
-const fs = require('fs');
-const vm = require('vm');
-const source = fs.readFileSync(process.argv[1], 'utf8');
-const russian = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-const start = source.indexOf('const MONTHS =');
-const end = source.indexOf('\nconst W =', start);
-assert(start >= 0 && end > start);
-function fixedParser(language, words) {
-    const context = {
-        translate: (s) => words[s] || s,
-        getLanguage: () => language,
-        plural: (n, one, other) => (n === 1 ? one : other),
-    };
-    vm.runInNewContext(source.slice(start, end) + '\nthis.parseDue = parseDue;', context);
-    return context.parseDue;
-}
-const parseRu = fixedParser('ru', russian);
-const months = [
-    ['01', 'январь', 'января'], ['02', 'февраль', 'февраля'],
-    ['03', 'март', 'марта'], ['04', 'апрель', 'апреля'],
-    ['05', 'май', 'мая'], ['06', 'июнь', 'июня'],
-    ['07', 'июль', 'июля'], ['08', 'август', 'августа'],
-    ['09', 'сентябрь', 'сентября'], ['10', 'октябрь', 'октября'],
-    ['11', 'ноябрь', 'ноября'], ['12', 'декабрь', 'декабря'],
-];
-const now = new Date(2026, 0, 1);
-for (const [number, nominative, genitive] of months) {
-    assert.strictEqual(parseRu(`15.${number}.2027`, now).text, `15 ${genitive} 2027`);
-    assert.strictEqual(parseRu(`${number}.2027`, now).text, `${nominative} 2027`);
-}
-for (const language of ['en', 'zh-CN']) {
-    const parse = fixedParser(language, {});
-    assert.strictEqual(parse('15.09.2027', now).text, '15 September 2027');
-    assert.strictEqual(parse('09.2027', now).text, 'September 2027');
-}
-'''
-subprocess.run(['node', '-e', service_date_test, str(root / 'apps/service/main.js'),
-                str(root / 'kit/runtime/locales/ru.json')], check=True)
 extra = root / 'kit/runtime/locales/xx-test.json'
 assert not extra.exists()
 try:

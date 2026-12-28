@@ -23,23 +23,6 @@
         "oap-sdk"
       ]
     },
-    "exclude": [
-      "ambient_config",
-      "brake_test",
-      "car_vitals",
-      "doom",
-      "draggy",
-      "dtc_scanner",
-      "dyno",
-      "edrive",
-      "gforce",
-      "live_adjustments",
-      "live_data",
-      "redline",
-      "service",
-      "warmup",
-      "zf8hp"
-    ],
     "mguHmi": [
       "ID7"
     ]
