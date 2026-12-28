@@ -5,8 +5,17 @@ BMW with iDrive 7 (MGU). Each seat has its own limit, level and time.
 
 <a href="apps/bt2_seat_climate/README.md"><img src="docs/screens/bt2_seat_climate.png" alt="Seat Climate: the driver's page, heating and the steering wheel on by themselves at -3 °C" width="100%"></a>
 
-**[What it does, what works, and what to look out for](apps/bt2_seat_climate/README.md)**: read it first, above all with a
-child seat. Tried on one car so far. Use it at your own risk.
+- **Heating** starts below, **ventilation** above the outside temperature you choose.
+- Its own limit, level (1-3) and time for the driver, the passenger and the rear seats.
+- **Steering wheel heating** with its own limit and time.
+- The levels can be set by hand on the same screen. Your hand wins: a change by hand pauses the automation.
+- Seats other than the driver's need someone in them.
+- In a cabin that is already warm, heating does not start later in the drive.
+
+<img src="docs/screens/bt2_seat_climate_passenger.png" alt="The passenger's page: ventilation on by itself at 26 °C" width="100%">
+
+Tried on one car so far, use it at your own risk. **[Everything about the app](apps/bt2_seat_climate/README.md)**: how it
+behaves, what works and what is not confirmed yet. Read it first, above all with a child seat.
 
 ## Install
 
@@ -14,22 +23,9 @@ With the [MGU Store](https://github.com/robertnisipeanu/mgu-store) in the car: *
 *Branch* `main`, then *Store → Seat Climate → Install*. *Tags* works the same with released versions only. Don't choose
 *Releases*: they have no package, because a built one contains BMW's SDK. The head unit builds the app itself.
 
-This repository has only this one app. Other apps are in
-[cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps), a source of its own.
-
-## What is in here
-
-| Folder | |
-|---|---|
-| `apps/bt2_seat_climate` | the app |
-| `docs/seat-climate` | design notes, the test in the car, a preview for the PC (in Polish) |
-| `kit`, `deploy`, `docs/*.md` | the app kit it is built with, taken from idrive7-apps: the Store needs `kit` to build the app. How to build and write apps is in [that project's README](https://github.com/cauliflowermossgrape/idrive7-apps#readme) |
-
-BMW's SDK (`oap-sdk`), the car's signal catalog (`reference`) and built packages (`dist`) are not in the repository, on purpose.
-
 ## Licence and credits
 
-MIT, see [LICENSE](LICENSE). The kit is by [cauliflowermossgrape](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT),
+MIT, see [LICENSE](LICENSE). `kit` and `deploy`, which the head unit builds the app with, are by [cauliflowermossgrape](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT),
 its Chinese translation by 小白151 ([NOTICE.zh-CN.md](NOTICE.zh-CN.md)). Except:
 
 - `kit/renderd`, the GPU renderer, is [mgu-render](https://github.com/robertnisipeanu/mgu-store) by Robert Nisipeanu and
